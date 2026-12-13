@@ -53,90 +53,56 @@ async function broadcastToYouTube(state: StoredExtensionState): Promise<void> {
   }
 }
 
-async function syncFromApi(): Promise<StoredExtensionState> {
-  const state = await getStored();
-  if (!state.token) return state;
-
-  try {
-    const init: RequestInit = {
-      credentials: 'include',
-      headers: { Authorization: `Bearer ${state.token}` },
-    };
-    const [activeRes, profRes] = await Promise.all([
-      fetch(`${state.apiBase}/v1/preferences/active`, init),
-      fetch(`${state.apiBase}/v1/profiles`, init),
-    ]);
-
-    if (!activeRes.ok || !profRes.ok) {
-      throw new Error(`HTTP ${activeRes.status}/${profRes.status}`);
+async function pullFromOpenAlgoTabs(): Promise<boolean> {
+  const algoTabs = await chrome.tabs.query({
+    url: [
+      'https://algo--u6uudcs2.preview.devinapps.com/*',
+      'http://localhost:5173/*',
+      'http://localhost:4100/*',
+    ],
+  });
+  for (const tab of algoTabs) {
+    if (!tab.id) continue;
+    try {
+      const res = await chrome.tabs.sendMessage(tab.id, { type: 'ALGO_BRIDGE_PULL' });
+      if (res?.ok) return true;
+    } catch {
+      // tab might not have content script injected yet
     }
-
-    const activeData = await activeRes.json();
-    const profiles = (await profRes.json()) as PreferenceProfile[];
-
-    // Record heartbeat so unified ALGO dashboard shows YouTube Desktop as filtering_active
-    fetch(`${state.apiBase}/v1/platforms/extension/heartbeat`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { Authorization: `Bearer ${state.token}` },
-    }).catch(() => {});
-
-    const updated: StoredExtensionState = {
-      ...state,
-      activeProfile: activeData.active_profile,
-      activeState: activeData.active_state,
-      profiles,
-      lastSyncAt: new Date().toISOString(),
-      offline: false,
-    };
-
-    await chrome.storage.local.set(updated);
-    await broadcastToYouTube(updated);
-    return updated;
-  } catch {
-    await chrome.storage.local.set({ offline: true });
-    return { ...state, offline: true };
   }
+  return false;
 }
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.alarms.create('algo-sync', { periodInMinutes: 0.5 });
-});
-
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === 'algo-sync') {
-    syncFromApi();
-  }
-});
-
-// Automatically sync whenever user switches to or loads a YouTube tab
-chrome.tabs.onActivated.addListener(async ({ tabId }) => {
-  try {
-    const tab = await chrome.tabs.get(tabId);
-    if (tab.url?.startsWith('https://www.youtube.com')) {
-      syncFromApi();
-    }
-  } catch {
-    // ignore closed tabs
-  }
-});
-
-chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
-  if (changeInfo.status === 'complete' && tab.url?.startsWith('https://www.youtube.com')) {
-    syncFromApi();
-  }
-});
-
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === 'ALGO_BRIDGE_PUSH' && msg.payload) {
+    getStored().then(async (prev) => {
+      const p = msg.payload;
+      const updated: StoredExtensionState = {
+        ...prev,
+        apiBase: p.apiBase || prev.apiBase,
+        token: p.token || prev.token,
+        activeProfile: p.activeProfile || prev.activeProfile,
+        activeState: p.activeState || prev.activeState,
+        profiles: Array.isArray(p.profiles) ? p.profiles : prev.profiles,
+        lastSyncAt: p.syncedAt || new Date().toISOString(),
+        offline: false,
+      };
+      await chrome.storage.local.set(updated);
+      await broadcastToYouTube(updated);
+      sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
   if (msg?.type === 'ALGO_SYNC_NOW') {
-    syncFromApi().then(sendResponse);
+    pullFromOpenAlgoTabs().then(async (pulled) => {
+      const state = await getStored();
+      await broadcastToYouTube(state);
+      sendResponse({ ok: pulled || Boolean(state.activeProfile), state });
+    });
     return true;
   }
-  if (msg?.type === 'ALGO_SET_API_BASE') {
-    const clean = String(msg.apiBase || DEFAULT_API_BASE).trim().replace(/\/+$/, '');
-    chrome.storage.local.set({ apiBase: clean }).then(() => sendResponse({ ok: true, apiBase: clean }));
-    return true;
-  }
+
   if (msg?.type === 'ALGO_SET_FILTER_MODE') {
     const filterMode: 'hide' | 'dim' = msg.filterMode === 'dim' ? 'dim' : 'hide';
     chrome.storage.local.set({ filterMode }).then(async () => {
@@ -146,49 +112,39 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     });
     return true;
   }
-  if (msg?.type === 'ALGO_DEMO_CONNECT') {
+
+  if (msg?.type === 'ALGO_ACTIVATE_PROFILE' && msg.profileId) {
     getStored().then(async (state) => {
-      const targetBase = msg.apiBase
-        ? String(msg.apiBase).trim().replace(/\/+$/, '')
-        : state.apiBase;
-      try {
-        const res = await fetch(`${targetBase}/v1/auth/demo`, {
-          method: 'POST',
-          credentials: 'include',
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        await chrome.storage.local.set({ apiBase: targetBase, token: data.access_token });
-        const synced = await syncFromApi();
-        sendResponse({ ok: true, state: synced });
-      } catch (err) {
-        sendResponse({ ok: false, error: String(err) });
+      const picked = state.profiles.find((p) => p.profile_id === msg.profileId);
+      if (picked) {
+        const nextState: StoredExtensionState = {
+          ...state,
+          activeProfile: picked,
+          activeState: state.activeState
+            ? { ...state.activeState, profile_id: picked.profile_id, version: state.activeState.version + 1 }
+            : null,
+          lastSyncAt: new Date().toISOString(),
+        };
+        await chrome.storage.local.set(nextState);
+        await broadcastToYouTube(nextState);
       }
-    });
-    return true;
-  }
-  if (msg?.type === 'ALGO_ACTIVATE_PROFILE') {
-    getStored().then(async (state) => {
-      if (!state.token) return sendResponse({ ok: false });
-      try {
-        await fetch(`${state.apiBase}/v1/preferences/activate`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            Authorization: `Bearer ${state.token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            profile_id: msg.profileId,
-            source: 'extension',
-            idempotency_key: `ext_${msg.profileId}_${Date.now()}`,
-          }),
-        });
-        const synced = await syncFromApi();
-        sendResponse({ ok: true, state: synced });
-      } catch (err) {
-        sendResponse({ ok: false, error: String(err) });
+
+      // Also notify any open ALGO tab to persist the switch server-side (same-origin)
+      const algoTabs = await chrome.tabs.query({
+        url: [
+          'https://algo--u6uudcs2.preview.devinapps.com/*',
+          'http://localhost:5173/*',
+          'http://localhost:4100/*',
+        ],
+      });
+      for (const tab of algoTabs) {
+        if (tab.id) {
+          chrome.tabs
+            .sendMessage(tab.id, { type: 'ALGO_BRIDGE_ACTIVATE', profileId: msg.profileId })
+            .catch(() => {});
+        }
       }
+      sendResponse({ ok: true });
     });
     return true;
   }

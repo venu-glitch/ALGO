@@ -1,13 +1,15 @@
 {
   "manifest_version": 3,
   "name": "ALGO — Your Feed. Your Rules.",
-  "version": "2.0.0",
-  "description": "Syncs with your unified ALGO URL and reshapes youtube.com in real time according to your active preference mode.",
-  "permissions": ["storage", "alarms", "tabs"],
+  "version": "3.0.0",
+  "description": "Syncs instantly with your unified ALGO URL tab and reshapes youtube.com in real time according to your active preference mode.",
+  "permissions": ["storage", "tabs"],
   "host_permissions": [
     "https://www.youtube.com/*",
     "https://algo--u6uudcs2.preview.devinapps.com/*",
-    "http://localhost:4000/*"
+    "http://localhost:4000/*",
+    "http://localhost:4100/*",
+    "http://localhost:5173/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -20,6 +22,15 @@
     {
       "matches": ["https://www.youtube.com/*"],
       "js": ["youtube-content.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://algo--u6uudcs2.preview.devinapps.com/*",
+        "http://localhost:5173/*",
+        "http://localhost:4100/*"
+      ],
+      "js": ["algo-bridge.js"],
       "run_at": "document_idle"
     }
   ]

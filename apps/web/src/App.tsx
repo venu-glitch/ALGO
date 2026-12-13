@@ -128,6 +128,18 @@ export function App() {
       setActiveProfile(act.active_profile);
       setAdapters(plat.adapters);
       setDiscovery(feed);
+
+      // Push live state to ALGO Chrome extension bridge (same-origin, zero cookie issues)
+      const syncPayload = {
+        apiBase: window.location.origin,
+        token,
+        activeProfile: act.active_profile,
+        activeState: act.active_state,
+        profiles: profs,
+        syncedAt: new Date().toISOString(),
+      };
+      localStorage.setItem('algo_extension_sync', JSON.stringify(syncPayload));
+      window.postMessage({ type: 'ALGO_WEB_STATE_SYNC', payload: syncPayload }, '*');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to sync with ALGO API');
     }

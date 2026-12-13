@@ -7,63 +7,55 @@ const badgeEl = document.getElementById('statusBadge')!;
 async function render() {
   const data = await chrome.storage.local.get([
     'apiBase',
-    'token',
     'activeProfile',
     'activeState',
     'profiles',
     'filterMode',
-    'offline',
   ]);
 
   const apiBase = (data.apiBase as string) || DEFAULT_API_BASE;
   const filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
+  const activeProfile = data.activeProfile as PreferenceProfile | null;
+  const activeState = data.activeState as ActivePreference | null;
+  const profiles = (data.profiles as PreferenceProfile[]) || [];
 
-  if (!data.token) {
-    badgeEl.textContent = 'Not connected';
-    badgeEl.style.background = '#e2e8f0';
-    badgeEl.style.color = '#475569';
+  if (!activeProfile) {
+    badgeEl.textContent = 'Ready to sync';
+    badgeEl.style.background = '#e0f2fe';
+    badgeEl.style.color = '#075985';
     contentEl.innerHTML = `
-      <div><strong>Connect to Unified ALGO URL</strong></div>
-      <p class="muted">When you switch modes in ALGO, youtube.com updates automatically.</p>
-      <label class="muted">ALGO URL</label>
-      <input id="apiUrlInput" type="text" value="${apiBase}" />
-      <button id="demoBtn" class="btn-primary">Connect Demo Account</button>
+      <div><strong>Auto-Sync with Unified ALGO URL</strong></div>
+      <p class="muted">Open the ALGO Web App tab and pick any mode—your YouTube tabs will sync automatically.</p>
+      <button id="syncTabBtn" class="btn-primary">Sync From Open ALGO Tab</button>
       <button id="openBtn" class="btn-ghost">Open ALGO Web App &nearr;</button>
       <div id="errMsg" style="color:#be123c;font-size:11px;margin-top:6px;"></div>
     `;
-    document.getElementById('demoBtn')?.addEventListener('click', () => {
-      const urlVal = (document.getElementById('apiUrlInput') as HTMLInputElement).value;
+    document.getElementById('syncTabBtn')?.addEventListener('click', () => {
       const errEl = document.getElementById('errMsg')!;
-      errEl.textContent = 'Connecting...';
-      chrome.runtime.sendMessage({ type: 'ALGO_DEMO_CONNECT', apiBase: urlVal }, (res) => {
-        if (res?.ok) {
+      errEl.textContent = 'Syncing from ALGO tab...';
+      chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }, (res) => {
+        if (res?.state?.activeProfile) {
           render();
         } else {
           errEl.textContent =
-            'Could not connect. Make sure you opened the ALGO URL in Chrome first (signed in).';
+            'Refresh your open ALGO tab once (Ctrl+R) and click Sync again.';
         }
       });
     });
     document.getElementById('openBtn')?.addEventListener('click', () => {
-      const urlVal = (document.getElementById('apiUrlInput') as HTMLInputElement).value;
-      chrome.tabs.create({ url: urlVal });
+      chrome.tabs.create({ url: apiBase });
     });
     return;
   }
 
-  const activeProfile = data.activeProfile as PreferenceProfile | null;
-  const activeState = data.activeState as ActivePreference | null;
-  const profiles = (data.profiles as PreferenceProfile[]) || [];
-  const offline = Boolean(data.offline);
-
-  badgeEl.textContent = offline ? 'Offline Cache' : 'Synced & Active';
-  badgeEl.style.background = offline ? '#fef3c7' : '#dcfce7';
-  badgeEl.style.color = offline ? '#92400e' : '#166534';
+  badgeEl.textContent = 'Synced & Active';
+  badgeEl.style.background = '#dcfce7';
+  badgeEl.style.color = '#166534';
 
   contentEl.innerHTML = `
     <div style="margin-bottom:8px;">
       <div class="muted">Active Mode (v${activeState?.version ?? 1})</div>
-      <div style="font-weight:700;font-size:14px;">${activeProfile?.name ?? 'None'}</div>
+      <div style="font-weight:700;font-size:14px;">${activeProfile.name}</div>
     </div>
     <div id="profileList"></div>
     <div class="row" style="margin-top:10px;">
@@ -79,7 +71,7 @@ async function render() {
   const listEl = document.getElementById('profileList')!;
   for (const p of profiles) {
     const btn = document.createElement('button');
-    btn.className = `prof-btn ${p.profile_id === activeProfile?.profile_id ? 'active' : ''}`;
+    btn.className = `prof-btn ${p.profile_id === activeProfile.profile_id ? 'active' : ''}`;
     btn.textContent = p.name;
     btn.onclick = () => {
       chrome.runtime.sendMessage({ type: 'ALGO_ACTIVATE_PROFILE', profileId: p.profile_id }, () =>
@@ -103,4 +95,5 @@ async function render() {
   });
 }
 
-render();
+// Auto-pull on popup open so it connects with zero clicks if ALGO tab is open!
+chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }, () => render());
