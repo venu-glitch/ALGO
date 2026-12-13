@@ -2,6 +2,69 @@ import type { ActivePreference, PreferenceProfile } from '@algo/shared';
 
 export const DEFAULT_API_BASE = 'https://algo--u6uudcs2.preview.devinapps.com';
 
+const CATEGORY_SEARCH_TERMS: Record<string, string> = {
+  comedy: 'standup comedy funny',
+  learning: 'science coding tutorial',
+  technology: 'tech software engineering',
+  travel: 'travel vlog documentary',
+  music: 'music live performance',
+  motivation: 'motivation productivity',
+  spiritual: 'meditation calm mindfulness',
+  wellness: 'health fitness wellness',
+  finance: 'personal finance investing',
+  sports: 'sports highlights',
+  gaming: 'gaming gameplay',
+  cooking: 'cooking recipes',
+  news: 'world documentary',
+  entertainment: 'entertainment highlights',
+  politics: 'political satire',
+};
+
+function buildYouTubeUrlForProfile(profile: PreferenceProfile): string {
+  const weighted = Object.entries(profile.weights || {})
+    .filter(([, w]) => typeof w === 'number' && w > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([cat]) => cat);
+
+  const cats = weighted.length > 0 ? weighted : profile.include_rules?.categories || [];
+  let query = profile.name;
+  if (cats.length > 0) {
+    query = cats
+      .slice(0, 2)
+      .map((c: string) => CATEGORY_SEARCH_TERMS[c.toLowerCase()] || c.replace(/_/g, ' '))
+      .join(' ');
+  } else if (profile.include_rules?.keywords && profile.include_rules.keywords.length > 0) {
+    query = profile.include_rules.keywords.slice(0, 3).join(' ');
+  }
+
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(
+    query,
+  )}&algo_mode=${encodeURIComponent(profile.profile_id)}`;
+}
+
+async function steerYouTubeTabs(
+  profile: PreferenceProfile | null,
+  opts: { force?: boolean; openIfNone?: boolean } = {},
+): Promise<void> {
+  if (!profile) return;
+  const targetUrl = buildYouTubeUrlForProfile(profile);
+  const tabs = await chrome.tabs.query({ url: 'https://www.youtube.com/*' });
+  if (tabs.length === 0) {
+    if (opts.openIfNone) {
+      await chrome.tabs.create({ url: targetUrl });
+    }
+    return;
+  }
+  for (const tab of tabs) {
+    if (!tab.id) continue;
+    const url = tab.url || '';
+    const isWatching = url.includes('/watch') || url.includes('/shorts/');
+    if (!opts.force && isWatching) continue;
+    if (!opts.force && url === targetUrl) continue;
+    await chrome.tabs.update(tab.id, { url: targetUrl }).catch(() => {});
+  }
+}
+
 export interface StoredExtensionState {
   apiBase: string;
   token: string | null;
@@ -99,7 +162,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         offline: false,
       };
       await chrome.storage.local.set(updated);
-      await broadcastToYouTube(updated, { steerNow: profileChanged && updated.autoSteer });
+      await broadcastToYouTube(updated, { steerNow: false });
+      if (profileChanged && updated.autoSteer) {
+        await steerYouTubeTabs(updated.activeProfile, { force: false, openIfNone: false });
+      }
       sendResponse({ ok: true, state: updated });
     });
     return true;
@@ -136,7 +202,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg?.type === 'ALGO_STEER_NOW') {
     getStored().then(async (state) => {
-      await broadcastToYouTube(state, { steerNow: true });
+      await steerYouTubeTabs(state.activeProfile, { force: true, openIfNone: true });
       sendResponse({ ok: true, state });
     });
     return true;
@@ -155,7 +221,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           lastSyncAt: new Date().toISOString(),
         };
         await chrome.storage.local.set(nextState);
-        await broadcastToYouTube(nextState, { steerNow: nextState.autoSteer });
+        await broadcastToYouTube(nextState, { steerNow: false });
+        if (nextState.autoSteer) {
+          await steerYouTubeTabs(picked, { force: false, openIfNone: true });
+        }
       }
 
       // Also notify any open ALGO tab to persist the switch server-side (same-origin)
