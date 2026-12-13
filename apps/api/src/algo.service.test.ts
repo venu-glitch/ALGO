@@ -21,10 +21,10 @@ describe('AlgoService core API flows', () => {
     const profiles = algo.listProfiles(reg.user.user_id);
     expect(profiles.length).toBeGreaterThanOrEqual(3);
 
-    const learning = profiles.find((p) => p.name.includes('Learning'))!;
+    const drama = profiles.find((p) => p.name.includes('Drama'))!;
     const t0 = performance.now();
     const first = algo.activatePreference(reg.user.user_id, {
-      profile_id: learning.profile_id,
+      profile_id: drama.profile_id,
       source: 'web',
       idempotency_key: 'idem-001',
     });
@@ -35,7 +35,7 @@ describe('AlgoService core API flows', () => {
 
     // Duplicate idempotency_key must NOT bump preference_version
     const dup = algo.activatePreference(reg.user.user_id, {
-      profile_id: learning.profile_id,
+      profile_id: drama.profile_id,
       source: 'web',
       idempotency_key: 'idem-001',
     });
@@ -50,12 +50,12 @@ describe('AlgoService core API flows', () => {
     });
     const profiles = algo.listProfiles(reg.user.user_id);
     const initial = algo.getActivePreference(reg.user.user_id).active_profile;
-    const comedy = profiles.find((p) => p.name.includes('Comedy'))!;
-    const learning = profiles.find((p) => p.name.includes('Learning'))!;
+    const romcoms = profiles.find((p) => p.name.includes('Rom-Coms'))!;
+    const sitcoms = profiles.find((p) => p.name.includes('Sitcoms'))!;
 
-    // Activate temporary Comedy mode for 30 minutes
+    // Activate temporary Rom-Coms mode for 30 minutes
     const temp = algo.activatePreference(reg.user.user_id, {
-      profile_id: comedy.profile_id,
+      profile_id: romcoms.profile_id,
       duration_minutes: 30,
       source: 'voice',
       idempotency_key: 'idem-temp-1',
@@ -71,23 +71,23 @@ describe('AlgoService core API flows', () => {
     expect(afterRestore.active_profile.profile_id).toBe(initial.profile_id);
     expect(afterRestore.active_state.source).toBe('system_restore');
 
-    // Now test superseding: start temp mode, then explicitly switch to Learning
+    // Now test superseding: start temp mode, then explicitly switch to Sitcoms
     algo.activatePreference(reg.user.user_id, {
-      profile_id: comedy.profile_id,
+      profile_id: romcoms.profile_id,
       duration_minutes: 15,
       source: 'web',
       idempotency_key: 'idem-temp-2',
     });
     algo.activatePreference(reg.user.user_id, {
-      profile_id: learning.profile_id,
+      profile_id: sitcoms.profile_id,
       duration_minutes: null,
       source: 'extension',
       idempotency_key: 'idem-supersede-1',
     });
-    // Sweeping after 20 minutes must NOT overwrite Learning
+    // Sweeping after 20 minutes must NOT overwrite Sitcoms
     expect(algo.sweepExpiredTemporaryProfiles(Date.now() + 20 * 60_000)).toBe(0);
     expect(algo.getActivePreference(reg.user.user_id).active_profile.profile_id).toBe(
-      learning.profile_id,
+      sitcoms.profile_id,
     );
   });
 

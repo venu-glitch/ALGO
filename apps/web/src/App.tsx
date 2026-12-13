@@ -32,6 +32,33 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
+const LANGUAGE_OPTIONS = [
+  'Any',
+  'English',
+  'Telugu',
+  'Hindi',
+  'Tamil',
+  'Malayalam',
+  'Kannada',
+  'Korean',
+  'Spanish',
+  'Japanese',
+];
+
+const PLACE_OPTIONS = [
+  'Global',
+  'India',
+  'Hyderabad',
+  'Mumbai',
+  'Chennai',
+  'Bengaluru',
+  'USA',
+  'UK',
+  'Canada',
+  'South Korea',
+  'Japan',
+];
+
 function StatusBadge({ status }: { status: string }) {
   const styles: Record<string, string> = {
     filtering_active: 'bg-emerald-100 text-emerald-800 border-emerald-200',
@@ -390,6 +417,20 @@ export function App() {
     );
   }
 
+  const updateActiveLocale = async (nextLang: string, nextPlace: string) => {
+    if (!activeProfile) return;
+    try {
+      await api.updateProfile(activeProfile.profile_id, {
+        languages: nextLang === 'Any' ? [] : [nextLang],
+        geography: nextPlace === 'Global' ? [] : [nextPlace],
+      });
+      showToast(`Updated ${activeProfile.name} -> ${nextLang} / ${nextPlace}`);
+      await refreshAll();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to update language/place');
+    }
+  };
+
   const remaining = formatRemaining(activeState?.expires_at ?? null, nowMs);
 
   return (
@@ -483,6 +524,34 @@ export function App() {
                   {p.name}
                 </button>
               ))}
+              <select
+                aria-label="Language"
+                value={activeProfile.languages[0] || 'Any'}
+                onChange={(e) =>
+                  updateActiveLocale(e.target.value, activeProfile.geography[0] || 'Global')
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                {LANGUAGE_OPTIONS.map((lang) => (
+                  <option key={lang} value={lang}>
+                    Lang: {lang}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Place"
+                value={activeProfile.geography[0] || 'Global'}
+                onChange={(e) =>
+                  updateActiveLocale(activeProfile.languages[0] || 'Any', e.target.value)
+                }
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                {PLACE_OPTIONS.map((place) => (
+                  <option key={place} value={place}>
+                    Place: {place}
+                  </option>
+                ))}
+              </select>
               {remaining && (
                 <button
                   onClick={async () => {
@@ -727,15 +796,20 @@ export function App() {
                           ].join(', ') || 'None'}
                         </span>
                       </div>
-                      {Object.keys(p.weights).length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-1">
-                          {Object.entries(p.weights).map(([k, v]) => (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded text-[11px] font-semibold">
+                          Language: {p.languages[0] || 'Any'}
+                        </span>
+                        <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[11px] font-semibold">
+                          Place: {p.geography[0] || 'Global'}
+                        </span>
+                        {Object.keys(p.weights).length > 1 &&
+                          Object.entries(p.weights).map(([k, v]) => (
                             <span key={k} className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[11px] font-medium">
                               {k}: {v}%
                             </span>
                           ))}
-                        </div>
-                      )}
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">

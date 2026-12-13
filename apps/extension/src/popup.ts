@@ -54,10 +54,14 @@ async function render() {
   badgeEl.style.background = '#dcfce7';
   badgeEl.style.color = '#166534';
 
+  const langLabel = activeProfile.languages?.[0] || 'Any Language';
+  const placeLabel = activeProfile.geography?.[0] || 'Global';
+
   contentEl.innerHTML = `
     <div style="margin-bottom:8px;">
       <div class="muted">Active Mode (v${activeState?.version ?? 1})</div>
       <div style="font-weight:700;font-size:14px;">${activeProfile.name}</div>
+      <div style="font-size:11px;color:#2563eb;font-weight:600;margin-top:2px;">${langLabel} &bull; ${placeLabel}</div>
     </div>
     <div id="profileList"></div>
     <button id="loadFeedBtn" class="btn-primary" style="margin-top:8px;">Load ${activeProfile.name} on YouTube</button>

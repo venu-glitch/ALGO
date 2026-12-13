@@ -19,6 +19,9 @@ let hiddenCount = 0;
 
 const CATEGORY_SEARCH_TERMS: Record<string, string> = {
   comedy: 'standup comedy funny',
+  drama: 'drama web series short film',
+  romcoms: 'romcom romantic comedy',
+  sitcoms: 'sitcom comedy episodes',
   learning: 'science coding tutorial',
   technology: 'tech software engineering',
   travel: 'travel vlog documentary',
@@ -41,18 +44,35 @@ function buildYouTubeQueryForProfile(profile: PreferenceProfile): string {
     .sort((a, b) => b[1] - a[1])
     .map(([cat]) => cat);
 
-  const cats = weighted.length > 0 ? weighted : profile.include_rules?.categories || [];
+  const subcats = profile.include_rules?.subcategories || [];
+  const cats =
+    weighted.length > 0
+      ? weighted
+      : subcats.length > 0
+        ? subcats
+        : profile.include_rules?.categories || [];
+
+  let genreQuery = profile.name;
   if (cats.length > 0) {
-    const terms = cats
+    genreQuery = cats
       .slice(0, 2)
-      .map((c: string) => CATEGORY_SEARCH_TERMS[c.toLowerCase()] || c.replace(/_/g, ' '));
-    return terms.join(' ');
+      .map((c: string) => CATEGORY_SEARCH_TERMS[c.toLowerCase()] || c.replace(/_/g, ' '))
+      .join(' ');
+  } else if (profile.include_rules?.keywords && profile.include_rules.keywords.length > 0) {
+    genreQuery = profile.include_rules.keywords.slice(0, 3).join(' ');
   }
-  const kw = profile.include_rules?.keywords || [];
-  if (kw.length > 0) {
-    return kw.slice(0, 3).join(' ');
-  }
-  return profile.name;
+
+  const rawLang = profile.languages?.[0]?.trim() || '';
+  const lang =
+    rawLang.toLowerCase() === 'any'
+      ? ''
+      : rawLang.toLowerCase() === 'en'
+        ? 'English'
+        : rawLang;
+  const rawPlace = profile.geography?.[0]?.trim() || '';
+  const place = rawPlace.toLowerCase() === 'global' ? '' : rawPlace;
+
+  return [lang, place, genreQuery].filter(Boolean).join(' ').trim();
 }
 
 function steerYouTubeToProfile(profile: PreferenceProfile, force = false): void {
