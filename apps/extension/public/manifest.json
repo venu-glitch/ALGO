@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ALGO — Your Feed. Your Rules.",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "description": "Syncs instantly with your unified ALGO URL tab, steers youtube.com to your active mode, and filters videos in real time.",
   "icons": {
     "16": "icons/icon16.png",

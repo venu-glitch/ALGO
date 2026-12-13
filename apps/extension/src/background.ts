@@ -186,8 +186,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       };
       await chrome.storage.local.set(updated);
       await broadcastToYouTube(updated, { steerNow: false });
-      if (prefChanged && updated.autoSteer) {
-        await steerYouTubeTabs(updated.activeProfile, { force: false, openIfNone: false });
+      const forceSteer = Boolean(msg.forceSteer);
+      if ((prefChanged && updated.autoSteer) || forceSteer) {
+        await steerYouTubeTabs(updated.activeProfile, {
+          force: forceSteer,
+          openIfNone: forceSteer,
+        });
       }
       sendResponse({ ok: true, state: updated });
     });

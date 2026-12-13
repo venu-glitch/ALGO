@@ -113,6 +113,9 @@ export function App() {
 
   const [playingVideo, setPlayingVideo] = useState<DiscoveryItem | null>(null);
   const [editingProfile, setEditingProfile] = useState<PreferenceProfile | null>(null);
+  const [quickSaveOpen, setQuickSaveOpen] = useState(false);
+  const [quickSaveName, setQuickSaveName] = useState('');
+  const [quickSaving, setQuickSaving] = useState(false);
   const [commandText, setCommandText] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(Date.now());
@@ -143,7 +146,7 @@ export function App() {
     return () => clearInterval(id);
   }, []);
 
-  const refreshAll = async () => {
+  const refreshAll = async (opts: { forceSteer?: boolean } = {}) => {
     if (!token) return;
     try {
       const [profs, act, plat, feed] = await Promise.all([
@@ -168,7 +171,10 @@ export function App() {
         syncedAt: new Date().toISOString(),
       };
       localStorage.setItem('algo_extension_sync', JSON.stringify(syncPayload));
-      window.postMessage({ type: 'ALGO_WEB_STATE_SYNC', payload: syncPayload }, '*');
+      window.postMessage(
+        { type: 'ALGO_WEB_STATE_SYNC', payload: syncPayload, forceSteer: Boolean(opts.forceSteer) },
+        '*',
+      );
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to sync with ALGO API');
     }
@@ -426,11 +432,65 @@ export function App() {
         languages: nextLang === 'Any' ? [] : [nextLang],
         geography: nextPlace === 'Global' ? [] : [nextPlace],
       });
-      showToast(`Updated ${activeProfile.name} -> ${nextLang} / ${nextPlace}`);
-      await refreshAll();
+      showToast(`Updated ${activeProfile.name} -> ${nextLang} / ${nextPlace} (synced to YouTube)`);
+      await refreshAll({ forceSteer: true });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to update language/place');
     }
+  };
+
+  const suggestedQuickName = () => {
+    if (!activeProfile) return 'My Custom Mode';
+    const lang = activeProfile.languages[0];
+    const place = activeProfile.geography[0];
+    const baseGenre = activeProfile.name.split('•')[0].trim();
+    const parts = [lang, baseGenre].filter(Boolean).join(' ');
+    return place ? `${parts} (${place})` : parts || activeProfile.name;
+  };
+
+  const openQuickSave = () => {
+    setQuickSaveName(suggestedQuickName());
+    setQuickSaveOpen(true);
+  };
+
+  const handleQuickCreateProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeProfile || quickSaving) return;
+    const name = quickSaveName.trim() || suggestedQuickName();
+    setQuickSaving(true);
+    try {
+      const lang = activeProfile.languages[0] || 'Any';
+      const place = activeProfile.geography[0] || 'Global';
+      const created = await api.createProfile({
+        name,
+        description: `${activeProfile.name} • ${lang} • ${place}`,
+        include_rules: activeProfile.include_rules,
+        exclude_rules: activeProfile.exclude_rules,
+        weights: activeProfile.weights,
+        languages: activeProfile.languages,
+        geography: activeProfile.geography,
+        default_duration_min: null,
+      });
+      await api.activatePreference({
+        profile_id: created.profile_id,
+        source: 'web',
+        idempotency_key: `quick_create_${created.profile_id}_${Date.now()}`,
+      });
+      setQuickSaveOpen(false);
+      setQuickSaveName('');
+      showToast(`Created "${created.name}" & synced to YouTube!`);
+      await refreshAll({ forceSteer: true });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to create profile');
+    } finally {
+      setQuickSaving(false);
+    }
+  };
+
+  const handleSyncYouTubeNow = async () => {
+    if (!activeProfile) return;
+    await refreshAll({ forceSteer: true });
+    showToast(`Synced "${activeProfile.name}" to YouTube!`);
   };
 
   const remaining = formatRemaining(activeState?.expires_at ?? null, nowMs);
@@ -554,6 +614,21 @@ export function App() {
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                onClick={openQuickSave}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" /> Create Profile
+              </button>
+              <button
+                type="button"
+                onClick={handleSyncYouTubeNow}
+                title="Update open YouTube tab immediately with this Genre, Language & Place"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer"
+              >
+                <Tv className="w-3.5 h-3.5" /> Update YouTube
+              </button>
               {remaining && (
                 <button
                   onClick={async () => {
@@ -568,6 +643,41 @@ export function App() {
               )}
             </div>
           </div>
+
+          {quickSaveOpen && (
+            <form
+              onSubmit={handleQuickCreateProfile}
+              className="max-w-6xl mx-auto px-4 pb-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5"
+            >
+              <span className="text-xs font-semibold text-slate-600">
+                Save current selection as a profile:
+              </span>
+              <input
+                type="text"
+                autoFocus
+                required
+                value={quickSaveName}
+                onChange={(e) => setQuickSaveName(e.target.value)}
+                placeholder="e.g. Telugu Sitcoms (Hyderabad)"
+                className="flex-1 min-w-[200px] max-w-sm rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-900 focus:border-blue-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={quickSaving}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                {quickSaving ? 'Saving...' : 'Save & Update YouTube'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickSaveOpen(false)}
+                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </form>
+          )}
         </div>
       )}
 

@@ -20,7 +20,11 @@ window.addEventListener('message', (event) => {
   if (event.source !== window) return;
   if (event.data?.type === 'ALGO_WEB_STATE_SYNC' && event.data.payload) {
     chrome.runtime
-      .sendMessage({ type: 'ALGO_BRIDGE_PUSH', payload: event.data.payload })
+      .sendMessage({
+        type: 'ALGO_BRIDGE_PUSH',
+        payload: event.data.payload,
+        forceSteer: Boolean(event.data.forceSteer),
+      })
       .catch(() => {});
   }
 });
