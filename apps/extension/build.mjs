@@ -21,4 +21,7 @@ await esbuild.build({
 
 fs.copyFileSync('public/manifest.json', path.join(distDir, 'manifest.json'));
 fs.copyFileSync('public/popup.html', path.join(distDir, 'popup.html'));
+if (fs.existsSync('public/icons')) {
+  fs.cpSync('public/icons', path.join(distDir, 'icons'), { recursive: true });
+}
 console.log('ALGO Chrome/Edge MV3 extension built to apps/extension/dist');

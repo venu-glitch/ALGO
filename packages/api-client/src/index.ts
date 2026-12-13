@@ -109,9 +109,11 @@ export class AlgoApiClient {
 
   getDiscoveryFeed(limit = 16): Promise<{
     profile_name: string;
+    query_used?: string;
     weights_used: Record<string, number>;
     slot_allocation: Record<string, number>;
-    source: 'youtube_api' | 'curated_catalog';
+    source: 'youtube_api' | 'youtube_live' | 'curated_catalog';
+    filtered_out_count?: number;
     items: DiscoveryItem[];
   }> {
     return this.request(`/v1/discovery/feed?limit=${limit}`);
@@ -138,6 +140,7 @@ export class AlgoApiClient {
   }): Promise<{
     classification: ContentClassification;
     evaluation: EvaluationResult | null;
+    classifier_source?: string;
     latency_ms: number;
   }> {
     return this.request('/v1/content/classify', { method: 'POST', body: JSON.stringify(body) });
@@ -146,10 +149,11 @@ export class AlgoApiClient {
   submitFeedback(body: {
     content_key: string;
     title: string;
+    creator?: string;
     reported_labels: string[];
     action: 'misclassified' | 'hide_similar' | 'allow_similar';
     notes?: string;
-  }): Promise<{ saved: boolean; feedback_id: string }> {
+  }): Promise<{ saved: boolean; feedback_id: string; profile_updated?: boolean }> {
     return this.request('/v1/content/feedback', { method: 'POST', body: JSON.stringify(body) });
   }
 

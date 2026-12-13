@@ -1,6 +1,7 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { Pool } from 'pg';
 import type {
   ActivationEvent,
   ActivationResponse,
@@ -35,10 +36,12 @@ const EMPTY_STATE: DatabaseState = {
 };
 
 @Injectable()
-export class StorageService implements OnModuleInit {
+export class StorageService implements OnModuleInit, OnModuleDestroy {
   private state: DatabaseState = structuredClone(EMPTY_STATE);
   private readonly dataFile: string;
   private readonly isMemoryOnly: boolean;
+  private pool: Pool | null = null;
+  private pgReady = false;
 
   constructor() {
     this.isMemoryOnly = process.env.ALGO_TEST_MODE === '1';
@@ -48,8 +51,37 @@ export class StorageService implements OnModuleInit {
     this.dataFile = path.join(dataDir, 'algo-db.json');
   }
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     if (this.isMemoryOnly) return;
+
+    const databaseUrl = process.env.DATABASE_URL;
+    if (databaseUrl) {
+      try {
+        this.pool = new Pool({
+          connectionString: databaseUrl,
+          ssl: databaseUrl.includes('localhost') ? undefined : { rejectUnauthorized: false },
+        });
+        await this.pool.query(`
+          CREATE TABLE IF NOT EXISTS algo_state (
+            id TEXT PRIMARY KEY,
+            payload JSONB NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+        const res = await this.pool.query<{ payload: DatabaseState }>(
+          `SELECT payload FROM algo_state WHERE id = 'primary'`,
+        );
+        if (res.rows[0]?.payload) {
+          this.state = { ...structuredClone(EMPTY_STATE), ...res.rows[0].payload };
+        }
+        this.pgReady = true;
+        console.log('ALGO storage connected to PostgreSQL');
+        return;
+      } catch (err) {
+        console.warn('PostgreSQL unavailable, falling back to local JSON storage:', err);
+      }
+    }
+
     try {
       if (fs.existsSync(this.dataFile)) {
         const raw = fs.readFileSync(this.dataFile, 'utf-8');
@@ -60,12 +92,30 @@ export class StorageService implements OnModuleInit {
     }
   }
 
+  async onModuleDestroy(): Promise<void> {
+    if (this.pool) {
+      await this.pool.end().catch(() => {});
+    }
+  }
+
   get db(): DatabaseState {
     return this.state;
   }
 
   persist(): void {
     if (this.isMemoryOnly) return;
+    if (this.pgReady && this.pool) {
+      const snapshot = JSON.stringify(this.state);
+      this.pool
+        .query(
+          `INSERT INTO algo_state (id, payload, updated_at)
+           VALUES ('primary', $1::jsonb, NOW())
+           ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
+          [snapshot],
+        )
+        .catch((err) => console.error('Failed to persist state to PostgreSQL:', err));
+      return;
+    }
     fs.mkdirSync(path.dirname(this.dataFile), { recursive: true });
     fs.writeFileSync(this.dataFile, JSON.stringify(this.state, null, 2), 'utf-8');
   }

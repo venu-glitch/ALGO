@@ -102,6 +102,33 @@ describe('AlgoService core API flows', () => {
     expect(feed.items.some((i) => i.subcategory === 'political_satire')).toBe(true);
   });
 
+  it('learns creator preferences from 1-click feedback and classifies multilingual titles', async () => {
+    const demo = await algo.demoLogin();
+    const beforeVersion = algo.getActivePreference(demo.user.user_id).active_state.version;
+
+    // 1-click "Never show" blocks creator & bumps preference_version
+    const hideRes = algo.submitFeedback(demo.user.user_id, {
+      content_key: 'vid_spam_1',
+      title: 'Clickbait Gossip Show',
+      creator: 'Gossip Daily',
+      reported_labels: ['celebrity'],
+      action: 'hide_similar',
+    });
+    expect(hideRes.profile_updated).toBe(true);
+    const afterHide = algo.getActivePreference(demo.user.user_id);
+    expect(afterHide.active_state.version).toBe(beforeVersion + 1);
+    expect(afterHide.active_profile.exclude_rules.creators).toContain('Gossip Daily');
+
+    // Multilingual classification detects Telugu + Hyderabad + comedy
+    const classified = await algo.classifyContent(demo.user.user_id, {
+      title: 'Jabardasth Telugu Comedy Skit Hyderabad Special',
+      channel: 'ETV Comedy',
+      evaluate_against_active: true,
+    });
+    expect(classified.classification.language.value).toBe('Telugu');
+    expect(classified.classification.subtopics).toContain('comedy');
+  });
+
   it('supports account export and full deletion', async () => {
     const reg = await algo.register({
       email: 'delete@example.com',

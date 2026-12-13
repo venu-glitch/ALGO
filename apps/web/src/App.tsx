@@ -103,6 +103,8 @@ export function App() {
   const [adapters, setAdapters] = useState<PlatformAdapterInfo[]>([]);
   const [discovery, setDiscovery] = useState<{
     profile_name: string;
+    query_used?: string;
+    source?: string;
     weights_used: Record<string, number>;
     slot_allocation: Record<string, number>;
     filtered_out_count?: number;
@@ -610,7 +612,9 @@ export function App() {
                   <StatusBadge status="filtering_active" />
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Weighted mix applied directly in ALGO Discovery.{' '}
+                  {discovery.source === 'youtube_api' || discovery.source === 'youtube_live'
+                    ? `Live YouTube feed (${discovery.query_used || discovery.profile_name}). `
+                    : 'ALGO Discovery feed. '}
                   <strong>{discovery.filtered_out_count ?? 0}</strong> blocked videos removed by your active rules.
                 </p>
               </div>
@@ -666,27 +670,47 @@ export function App() {
                         {item.evaluation.matched_rule.explanation}
                       </p>
                     </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
                       <button
                         onClick={() => setPlayingVideo(item)}
                         className="text-blue-600 font-semibold hover:underline cursor-pointer"
                       >
-                        Watch Embedded
+                        Watch
                       </button>
-                      <button
-                        onClick={async () => {
-                          await api.submitFeedback({
-                            content_key: item.video_id,
-                            title: item.title,
-                            reported_labels: [item.category, item.subcategory],
-                            action: 'misclassified',
-                          });
-                          showToast('Feedback saved for classification review');
-                        }}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                      >
-                        Misclassified?
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={async () => {
+                            await api.submitFeedback({
+                              content_key: item.video_id,
+                              title: item.title,
+                              creator: item.channel,
+                              reported_labels: [item.category, item.subcategory],
+                              action: 'allow_similar',
+                            });
+                            showToast(`Prioritising "${item.channel}"`);
+                            refreshAll();
+                          }}
+                          className="text-emerald-700 font-semibold hover:underline cursor-pointer"
+                        >
+                          + More
+                        </button>
+                        <button
+                          onClick={async () => {
+                            await api.submitFeedback({
+                              content_key: item.video_id,
+                              title: item.title,
+                              creator: item.channel,
+                              reported_labels: [item.category, item.subcategory],
+                              action: 'hide_similar',
+                            });
+                            showToast(`Blocked "${item.channel}" in ${activeProfile?.name}`);
+                            refreshAll();
+                          }}
+                          className="text-rose-600 font-semibold hover:underline cursor-pointer"
+                        >
+                          Never show
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>

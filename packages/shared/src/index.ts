@@ -148,7 +148,7 @@ export interface DiscoveryItem {
   embed_url: string;
   watch_url: string;
   published_at: string;
-  source: 'youtube_api' | 'curated_catalog';
+  source: 'youtube_api' | 'youtube_live' | 'curated_catalog';
   evaluation: EvaluationResult;
 }
 

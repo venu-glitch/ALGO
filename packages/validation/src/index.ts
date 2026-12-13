@@ -52,6 +52,7 @@ export const classifyRequestSchema = z.object({
 export const feedbackSchema = z.object({
   content_key: z.string().trim().min(1).max(160),
   title: z.string().trim().min(1).max(300),
+  creator: z.string().trim().max(120).optional(),
   reported_labels: z.array(z.string().trim().min(1)).default([]),
   action: z.enum(['misclassified', 'hide_similar', 'allow_similar']),
   notes: z.string().trim().max(300).optional(),

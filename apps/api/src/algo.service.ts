@@ -38,6 +38,8 @@ import {
 import { StorageService, StoredUser } from './storage.service';
 import { signAccessToken } from './auth.guard';
 import { CURATED_YOUTUBE_CATALOG } from './catalog.data';
+import { YouTubeDiscoveryService } from './youtube-discovery.service';
+import { AiClassifierService } from './ai-classifier.service';
 
 export interface PreferenceStreamEvent {
   user_id: string;
@@ -51,7 +53,13 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
   public readonly stream$ = new Subject<PreferenceStreamEvent>();
   private expiryTimer: NodeJS.Timeout | null = null;
 
-  constructor(@Inject(StorageService) private readonly storage: StorageService) {}
+  constructor(
+    @Inject(StorageService) private readonly storage: StorageService,
+    @Inject(YouTubeDiscoveryService)
+    private readonly youtubeDiscovery: YouTubeDiscoveryService = new YouTubeDiscoveryService(),
+    @Inject(AiClassifierService)
+    private readonly aiClassifier: AiClassifierService = new AiClassifierService(),
+  ) {}
 
   onModuleInit(): void {
     this.expiryTimer = setInterval(() => {
@@ -609,9 +617,9 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * ALGO Discovery Feed (FR-04A):
-   * Fetches official YouTube Data API v3 results when YOUTUBE_API_KEY is configured,
-   * otherwise builds a weighted feed from CURATED_YOUTUBE_CATALOG using @algo/preferences.
+   * ALGO Discovery Feed (Stage 1 + FR-04A):
+   * Fetches live YouTube videos by Genre x Language x Place (YouTube Data API v3 or live YouTube fallback),
+   * falling back to CURATED_YOUTUBE_CATALOG offline or in test mode, then filters via the 7-rank engine.
    */
   async getDiscoveryFeed(userId: string, limit = 12) {
     const { active_profile } = this.getActivePreference(userId);
@@ -630,8 +638,13 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
 
     const slotAllocation = allocateWeightedSlots(weights, safeLimit);
 
+    // Stage 1: Fetch live YouTube results tailored by Genre x Language x Place
+    const live = await this.youtubeDiscovery.fetchLiveVideos(active_profile, safeLimit + 6);
+    const candidates = live && live.entries.length > 0 ? live.entries : CURATED_YOUTUBE_CATALOG;
+    const feedSource = live && live.entries.length > 0 ? live.source : ('curated_catalog' as const);
+
     // Evaluate all candidate items through the deterministic 7-rank engine
-    const evaluated = CURATED_YOUTUBE_CATALOG.map((entry) => {
+    const evaluated = candidates.map((entry) => {
       const classification = classifyMetadataDeterministic({
         title: entry.title,
         channel: entry.channel,
@@ -651,7 +664,7 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
         thumbnail_url: `https://i.ytimg.com/vi/${entry.video_id}/hqdefault.jpg`,
         embed_url: `https://www.youtube.com/embed/${entry.video_id}`,
         watch_url: `https://www.youtube.com/watch?v=${entry.video_id}`,
-        source: 'curated_catalog',
+        source: feedSource,
         evaluation,
       };
       return item;
@@ -688,21 +701,22 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
 
     return {
       profile_name: active_profile.name,
+      query_used: live?.query,
       weights_used: weights,
       slot_allocation: slotAllocation,
-      source: 'curated_catalog' as const,
+      source: feedSource,
       filtered_out_count: evaluated.length - allowed.length,
       items: picked,
     };
   }
 
-  classifyContent(userId: string, raw: unknown) {
+  async classifyContent(userId: string, raw: unknown) {
     const t0 = performance.now();
     const parsed = classifyRequestSchema.safeParse(raw);
     if (!parsed.success) {
       throw new BadRequestException(parsed.error.flatten());
     }
-    const classification = classifyMetadataDeterministic({
+    const classification = await this.aiClassifier.classify({
       title: parsed.data.title,
       channel: parsed.data.channel,
       tags: parsed.data.tags,
@@ -719,6 +733,7 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
     return {
       classification,
       evaluation,
+      classifier_source: classification.classifier_source,
       latency_ms: Number((performance.now() - t0).toFixed(2)),
     };
   }
@@ -739,8 +754,38 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
       created_at: new Date().toISOString(),
     };
     this.storage.db.feedback.push(fb);
+
+    // Stage 2: 1-click taste learning directly updates the active profile
+    let profileUpdated = false;
+    const active = this.storage.db.activePreferences[userId];
+    const profile = active ? this.storage.db.profiles[active.profile_id] : undefined;
+    if (profile && parsed.data.creator) {
+      const creator = parsed.data.creator.trim();
+      if (parsed.data.action === 'allow_similar' && !profile.include_rules.creators.includes(creator)) {
+        profile.include_rules.creators.push(creator);
+        profile.exclude_rules.creators = profile.exclude_rules.creators.filter(
+          (c) => c.toLowerCase() !== creator.toLowerCase(),
+        );
+        profileUpdated = true;
+      } else if (
+        parsed.data.action === 'hide_similar' &&
+        !profile.exclude_rules.creators.includes(creator)
+      ) {
+        profile.exclude_rules.creators.push(creator);
+        profile.include_rules.creators = profile.include_rules.creators.filter(
+          (c) => c.toLowerCase() !== creator.toLowerCase(),
+        );
+        profileUpdated = true;
+      }
+      if (profileUpdated && active) {
+        profile.updated_at = new Date().toISOString();
+        active.version += 1;
+        this.emitUpdate(userId);
+      }
+    }
+
     this.storage.persist();
-    return { saved: true, feedback_id: fb.feedback_id };
+    return { saved: true, feedback_id: fb.feedback_id, profile_updated: profileUpdated };
   }
 
   exportAccount(userId: string) {
