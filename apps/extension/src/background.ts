@@ -95,6 +95,7 @@ export interface StoredExtensionState {
   profiles: PreferenceProfile[];
   filterMode: 'hide' | 'dim';
   autoSteer: boolean;
+  strictDetox: boolean;
   lastSyncAt: string | null;
   offline: boolean;
 }
@@ -108,6 +109,7 @@ async function getStored(): Promise<StoredExtensionState> {
     'profiles',
     'filterMode',
     'autoSteer',
+    'strictDetox',
     'lastSyncAt',
     'offline',
   ]);
@@ -119,6 +121,7 @@ async function getStored(): Promise<StoredExtensionState> {
     profiles: (data.profiles as PreferenceProfile[]) || [],
     filterMode: (data.filterMode as 'hide' | 'dim') || 'hide',
     autoSteer: data.autoSteer === undefined ? true : Boolean(data.autoSteer),
+    strictDetox: Boolean(data.strictDetox),
     lastSyncAt: (data.lastSyncAt as string) || null,
     offline: Boolean(data.offline),
   };
@@ -138,6 +141,7 @@ async function broadcastToYouTube(
           activeState: state.activeState,
           filterMode: state.filterMode,
           autoSteer: state.autoSteer,
+          strictDetox: state.strictDetox,
           apiBase: state.apiBase,
           steerNow: Boolean(opts.steerNow),
         })
@@ -181,6 +185,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         activeProfile: nextProfile,
         activeState: p.activeState || prev.activeState,
         profiles: Array.isArray(p.profiles) ? p.profiles : prev.profiles,
+        strictDetox: typeof p.strictDetox === 'boolean' ? p.strictDetox : prev.strictDetox,
         lastSyncAt: p.syncedAt || new Date().toISOString(),
         offline: false,
       };
@@ -210,6 +215,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_SET_FILTER_MODE') {
     const filterMode: 'hide' | 'dim' = msg.filterMode === 'dim' ? 'dim' : 'hide';
     chrome.storage.local.set({ filterMode }).then(async () => {
+      const state = await getStored();
+      await broadcastToYouTube(state);
+      sendResponse({ ok: true, state });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_SET_STRICT_DETOX') {
+    const strictDetox = Boolean(msg.strictDetox);
+    chrome.storage.local.set({ strictDetox }).then(async () => {
       const state = await getStored();
       await broadcastToYouTube(state);
       sendResponse({ ok: true, state });

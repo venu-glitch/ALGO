@@ -107,6 +107,27 @@ export class AlgoApiClient {
     return this.request('/v1/preferences/reset', { method: 'POST' });
   }
 
+  clearLearnedRules(body: { profile_id?: string; scope?: 'active' | 'all' } = {}): Promise<{
+    cleared_creators: number;
+    cleared_feedback: number;
+    active_profile: PreferenceProfile;
+    active_state: ActivePreference;
+  }> {
+    return this.request('/v1/preferences/clear-learned', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  factoryResetAlgorithm(): Promise<{
+    reset: boolean;
+    profiles: PreferenceProfile[];
+    active_profile: PreferenceProfile;
+    active_state: ActivePreference;
+  }> {
+    return this.request('/v1/preferences/factory-reset', { method: 'POST' });
+  }
+
   getDiscoveryFeed(limit = 16): Promise<{
     profile_name: string;
     query_used?: string;

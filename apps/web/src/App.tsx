@@ -96,7 +96,13 @@ export function App() {
 
   const api = useMemo(() => new AlgoApiClient(API_BASE, () => token), [token]);
 
-  const [tab, setTab] = useState<'discovery' | 'profiles' | 'simulator' | 'platforms'>('discovery');
+  const [tab, setTab] = useState<'discovery' | 'profiles' | 'simulator' | 'reset' | 'platforms'>(
+    'discovery',
+  );
+  const [strictDetox, setStrictDetox] = useState<boolean>(
+    () => localStorage.getItem('algo_strict_detox') === '1',
+  );
+  const [confirmFactoryReset, setConfirmFactoryReset] = useState(false);
   const [profiles, setProfiles] = useState<PreferenceProfile[]>([]);
   const [activeState, setActiveState] = useState<ActivePreference | null>(null);
   const [activeProfile, setActiveProfile] = useState<PreferenceProfile | null>(null);
@@ -168,6 +174,7 @@ export function App() {
         activeProfile: act.active_profile,
         activeState: act.active_state,
         profiles: profs,
+        strictDetox: localStorage.getItem('algo_strict_detox') === '1',
         syncedAt: new Date().toISOString(),
       };
       localStorage.setItem('algo_extension_sync', JSON.stringify(syncPayload));
@@ -493,6 +500,41 @@ export function App() {
     showToast(`Synced "${activeProfile.name}" to YouTube!`);
   };
 
+  const handleToggleStrictDetox = async () => {
+    const next = !strictDetox;
+    setStrictDetox(next);
+    localStorage.setItem('algo_strict_detox', next ? '1' : '0');
+    await refreshAll({ forceSteer: false });
+    showToast(
+      next
+        ? 'Strict Detox ON: Shorts & YouTube sidebar distractions hidden'
+        : 'Strict Detox OFF: normal YouTube layout restored',
+    );
+  };
+
+  const handleClearLearned = async (scope: 'active' | 'all') => {
+    try {
+      const res = await api.clearLearnedRules({ scope });
+      showToast(
+        `Cleared ${res.cleared_creators} learned creator rule(s) & ${res.cleared_feedback} feedback item(s)`,
+      );
+      await refreshAll({ forceSteer: true });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to clear learned rules');
+    }
+  };
+
+  const handleFactoryReset = async () => {
+    try {
+      await api.factoryResetAlgorithm();
+      setConfirmFactoryReset(false);
+      showToast('ALGO reset to clean Comedy, Drama, Rom-Coms & Sitcoms defaults!');
+      await refreshAll({ forceSteer: true });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Factory reset failed');
+    }
+  };
+
   const remaining = formatRemaining(activeState?.expires_at ?? null, nowMs);
 
   return (
@@ -687,6 +729,7 @@ export function App() {
           {[
             { id: 'discovery', label: 'ALGO Discovery Feed', icon: Tv },
             { id: 'profiles', label: 'Profiles & Weights', icon: Sliders },
+            { id: 'reset', label: 'Reset & Detox', icon: RefreshCw },
             { id: 'simulator', label: '7-Rank Rule Simulator', icon: Filter },
             { id: 'platforms', label: 'Platform Status & Privacy', icon: ShieldCheck },
           ].map((item) => {
@@ -1089,7 +1132,217 @@ export function App() {
           </div>
         )}
 
-        {/* TAB 4: PLATFORMS & PRIVACY */}
+        {/* TAB 4: ALGORITHM RESET & DETOX */}
+        {tab === 'reset' && activeProfile && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Left: Reset ALGO's Own Learned Rules */}
+            <div className="rounded-xl bg-white border border-slate-200 p-6 space-y-5">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Reset ALGO Rules</h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Instantly wipe learned creators, feedback, or custom profiles and sync the clean
+                  state to YouTube.
+                </p>
+              </div>
+
+              <div className="rounded-lg bg-slate-50 border border-slate-200 p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-700">
+                    Active Mode: {activeProfile.name}
+                  </span>
+                  <span className="text-slate-500">
+                    {activeProfile.include_rules.creators.length} boosted &bull;{' '}
+                    {activeProfile.exclude_rules.creators.length} blocked
+                  </span>
+                </div>
+                {(activeProfile.include_rules.creators.length > 0 ||
+                  activeProfile.exclude_rules.creators.length > 0) && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {activeProfile.include_rules.creators.map((c) => (
+                      <span
+                        key={`inc-${c}`}
+                        className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[11px] font-semibold"
+                      >
+                        + {c}
+                      </span>
+                    ))}
+                    {activeProfile.exclude_rules.creators.map((c) => (
+                      <span
+                        key={`exc-${c}`}
+                        className="rounded-full bg-rose-100 text-rose-800 px-2 py-0.5 text-[11px] font-semibold"
+                      >
+                        &times; {c}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2.5">
+                <button
+                  onClick={() => handleClearLearned('active')}
+                  className="w-full flex items-center justify-between rounded-lg border border-slate-300 bg-white px-4 py-3 text-left hover:bg-slate-50 cursor-pointer"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900">
+                      Clear Learned Creators ({activeProfile.name})
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      Removes + More / Never show creators on this mode only.
+                    </div>
+                  </div>
+                  <RefreshCw className="w-4 h-4 text-blue-600 shrink-0" />
+                </button>
+
+                <button
+                  onClick={() => handleClearLearned('all')}
+                  className="w-full flex items-center justify-between rounded-lg border border-slate-300 bg-white px-4 py-3 text-left hover:bg-slate-50 cursor-pointer"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900">
+                      Clear Learned Creators (All Modes)
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      Wipes all learned creator rules &amp; feedback across every profile.
+                    </div>
+                  </div>
+                  <RefreshCw className="w-4 h-4 text-amber-600 shrink-0" />
+                </button>
+
+                {!confirmFactoryReset ? (
+                  <button
+                    onClick={() => setConfirmFactoryReset(true)}
+                    className="w-full flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-left hover:bg-rose-100 cursor-pointer"
+                  >
+                    <div>
+                      <div className="text-sm font-semibold text-rose-800">
+                        Full ALGO Factory Reset
+                      </div>
+                      <div className="text-xs text-rose-700">
+                        Restores clean Comedy, Drama, Rom-Coms &amp; Sitcoms starter modes (keeps
+                        your account).
+                      </div>
+                    </div>
+                    <Trash2 className="w-4 h-4 text-rose-700 shrink-0" />
+                  </button>
+                ) : (
+                  <div className="rounded-lg border border-rose-300 bg-rose-50 p-4 space-y-2.5">
+                    <div className="text-xs font-semibold text-rose-900">
+                      Reset all profiles and learned rules back to clean defaults?
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleFactoryReset}
+                        className="rounded-lg bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
+                      >
+                        Yes, Reset Everything
+                      </button>
+                      <button
+                        onClick={() => setConfirmFactoryReset(false)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right: Reset Real YouTube Algorithm (3-Step Detox) */}
+            <div className="rounded-xl bg-white border border-slate-200 p-6 space-y-5">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Reset Your Real YouTube Algorithm (3-Step Detox)
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  YouTube&apos;s server-side recommendations come from your Google Watch &amp;
+                  Search History. Use these 3 steps to wipe a polluted YouTube feed and re-train it
+                  cleanly with ALGO.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                {/* Step 1 */}
+                <div className="rounded-lg border border-slate-200 p-4 space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-blue-600">
+                    Step 1 &mdash; Wipe YouTube&apos;s Server Memory
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Open Google&apos;s official YouTube History page and click{' '}
+                    <strong>Delete &rarr; Delete all time</strong> (or delete just recent days).
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <a
+                      href="https://myactivity.google.com/product/youtube"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                    >
+                      Open Google YouTube History Reset &rarr;
+                    </a>
+                    <a
+                      href="https://www.youtube.com/feed/history"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      YouTube Watch History
+                    </a>
+                  </div>
+                </div>
+
+                {/* Step 2 */}
+                <div className="rounded-lg border border-slate-200 p-4 flex items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-xs font-bold uppercase tracking-wider text-emerald-600">
+                      Step 2 &mdash; Strict Detox Mode (Chrome Extension)
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      Hides YouTube Shorts shelves &amp; watch-page sidebar recommendations so stray
+                      clicks can&apos;t re-contaminate your fresh algorithm.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleToggleStrictDetox}
+                    className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition cursor-pointer ${
+                      strictDetox
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                        : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                    }`}
+                  >
+                    {strictDetox ? 'Detox: ON' : 'Detox: OFF'}
+                  </button>
+                </div>
+
+                {/* Step 3 */}
+                <div className="rounded-lg border border-blue-200 bg-blue-50/60 p-4 space-y-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                    Step 3 &mdash; Re-Seed YouTube with Your Clean ALGO Mode
+                  </div>
+                  <p className="text-xs text-slate-700">
+                    Immediately open/steer YouTube to{' '}
+                    <strong>
+                      {activeProfile.name} ({activeProfile.languages[0] || 'Any'} &bull;{' '}
+                      {activeProfile.geography[0] || 'Global'})
+                    </strong>{' '}
+                    so your first new watches cleanly train YouTube&apos;s fresh algorithm.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleSyncYouTubeNow}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
+                  >
+                    <Tv className="w-3.5 h-3.5" /> Re-Seed YouTube Now
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: PLATFORMS & PRIVACY */}
         {tab === 'platforms' && (
           <div className="space-y-6">
             <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">

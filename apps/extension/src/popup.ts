@@ -12,11 +12,13 @@ async function render() {
     'profiles',
     'filterMode',
     'autoSteer',
+    'strictDetox',
   ]);
 
   const apiBase = (data.apiBase as string) || DEFAULT_API_BASE;
   const filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
   const autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
+  const strictDetox = Boolean(data.strictDetox);
   const activeProfile = data.activeProfile as PreferenceProfile | null;
   const activeState = data.activeState as ActivePreference | null;
   const profiles = (data.profiles as PreferenceProfile[]) || [];
@@ -71,6 +73,10 @@ async function render() {
     </div>
     <div class="row">
       <button id="autoSteerBtn" class="${autoSteer ? 'btn-primary' : 'btn-ghost'}">Auto-Steer: ${autoSteer ? 'ON' : 'OFF'}</button>
+      <button id="detoxBtn" class="${strictDetox ? 'btn-primary' : 'btn-ghost'}">Detox: ${strictDetox ? 'ON' : 'OFF'}</button>
+    </div>
+    <div class="row">
+      <button id="resetYtBtn" class="btn-ghost">Reset YT History &nearr;</button>
       <button id="openDashBtn" class="btn-ghost">Open ALGO &nearr;</button>
     </div>
   `;
@@ -101,6 +107,14 @@ async function render() {
     chrome.runtime.sendMessage({ type: 'ALGO_SET_AUTO_STEER', autoSteer: !autoSteer }, () =>
       render(),
     );
+  });
+  document.getElementById('detoxBtn')?.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'ALGO_SET_STRICT_DETOX', strictDetox: !strictDetox }, () =>
+      render(),
+    );
+  });
+  document.getElementById('resetYtBtn')?.addEventListener('click', () => {
+    chrome.tabs.create({ url: 'https://myactivity.google.com/product/youtube' });
   });
   document.getElementById('openDashBtn')?.addEventListener('click', () => {
     chrome.tabs.create({ url: apiBase });

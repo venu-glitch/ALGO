@@ -14,8 +14,31 @@ let currentProfile: PreferenceProfile | null = null;
 let currentState: ActivePreference | null = null;
 let filterMode: 'hide' | 'dim' = 'hide';
 let autoSteer = true;
+let strictDetox = false;
 let apiBase = 'https://algo--u6uudcs2.preview.devinapps.com';
 let hiddenCount = 0;
+
+function applyStrictDetoxStyles(): void {
+  const existing = document.getElementById('algo-detox-style');
+  if (!strictDetox) {
+    existing?.remove();
+    return;
+  }
+  if (existing) return;
+  const style = document.createElement('style');
+  style.id = 'algo-detox-style';
+  style.textContent = `
+    ytd-reel-shelf-renderer,
+    ytd-rich-shelf-renderer[is-shorts],
+    ytd-guide-entry-renderer a[title="Shorts"],
+    ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+    ytd-watch-next-secondary-results-renderer,
+    #related {
+      display: none !important;
+    }
+  `;
+  (document.head || document.documentElement).appendChild(style);
+}
 
 const CATEGORY_SEARCH_TERMS: Record<string, string> = {
   comedy: 'standup comedy funny',
@@ -215,6 +238,7 @@ function applyFilterToCard(card: HTMLElement): void {
 }
 
 function scanPage(): void {
+  applyStrictDetoxStyles();
   if (!currentProfile) return;
   hiddenCount = 0;
   document.querySelectorAll<HTMLElement>(CARD_SELECTORS).forEach(applyFilterToCard);
@@ -224,11 +248,13 @@ function scanPage(): void {
 
 // 1. Immediately apply cached rules from chrome.storage.local (zero-flash, works offline)
 chrome.storage.local
-  .get(['activeProfile', 'activeState', 'filterMode', 'autoSteer', 'apiBase'])
+  .get(['activeProfile', 'activeState', 'filterMode', 'autoSteer', 'strictDetox', 'apiBase'])
   .then((data) => {
     if (data.apiBase) apiBase = data.apiBase as string;
     if (data.filterMode === 'dim' || data.filterMode === 'hide') filterMode = data.filterMode;
     autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
+    strictDetox = Boolean(data.strictDetox);
+    applyStrictDetoxStyles();
     if (data.activeState) currentState = data.activeState as ActivePreference;
     if (data.activeProfile) {
       currentProfile = data.activeProfile as PreferenceProfile;
@@ -252,6 +278,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     currentState = (msg.activeState as ActivePreference | null) ?? currentState;
     if (msg.filterMode === 'dim' || msg.filterMode === 'hide') filterMode = msg.filterMode;
     if (typeof msg.autoSteer === 'boolean') autoSteer = msg.autoSteer;
+    if (typeof msg.strictDetox === 'boolean') strictDetox = msg.strictDetox;
     if (msg.apiBase) apiBase = msg.apiBase as string;
     scanPage();
     const shouldSteer =

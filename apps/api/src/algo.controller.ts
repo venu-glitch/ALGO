@@ -117,6 +117,21 @@ export class AlgoController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Post('preferences/clear-learned')
+  clearLearned(
+    @CurrentUserId() userId: string,
+    @Body() body?: { profile_id?: string; scope?: 'active' | 'all' },
+  ) {
+    return this.algo.clearLearnedRules(userId, body || {});
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('preferences/factory-reset')
+  factoryReset(@CurrentUserId() userId: string) {
+    return this.algo.factoryResetAlgorithm(userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
   @Sse('preferences/stream')
   stream(@CurrentUserId() userId: string): Observable<MessageEvent> {
     return this.algo.stream$.pipe(

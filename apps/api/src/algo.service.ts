@@ -531,6 +531,85 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  clearLearnedRules(
+    userId: string,
+    opts: { profile_id?: string; scope?: 'active' | 'all' } = {},
+  ): {
+    cleared_creators: number;
+    cleared_feedback: number;
+    active_profile: PreferenceProfile;
+    active_state: ActivePreference;
+  } {
+    const active = this.storage.db.activePreferences[userId];
+    const targetProfiles =
+      opts.scope === 'all'
+        ? this.listProfiles(userId)
+        : [this.getProfile(userId, opts.profile_id || active?.profile_id || this.listProfiles(userId)[0]?.profile_id)];
+
+    let clearedCreators = 0;
+    const now = new Date().toISOString();
+    for (const p of targetProfiles) {
+      clearedCreators += p.include_rules.creators.length + p.exclude_rules.creators.length;
+      p.include_rules.creators = [];
+      p.exclude_rules.creators = [];
+      p.updated_at = now;
+    }
+
+    const beforeFeedback = this.storage.db.feedback.length;
+    this.storage.db.feedback = this.storage.db.feedback.filter((f) => f.user_id !== userId);
+    const clearedFeedback = beforeFeedback - this.storage.db.feedback.length;
+
+    if (active) {
+      active.version += 1;
+    }
+    this.storage.persist();
+    this.emitUpdate(userId);
+
+    const current = this.getActivePreference(userId);
+    return {
+      cleared_creators: clearedCreators,
+      cleared_feedback: clearedFeedback,
+      active_profile: current.active_profile,
+      active_state: current.active_state,
+    };
+  }
+
+  factoryResetAlgorithm(userId: string): {
+    reset: boolean;
+    profiles: PreferenceProfile[];
+    active_profile: PreferenceProfile;
+    active_state: ActivePreference;
+  } {
+    const prevVersion = this.storage.db.activePreferences[userId]?.version ?? 0;
+
+    for (const [pid, prof] of Object.entries(this.storage.db.profiles)) {
+      if (prof.user_id === userId) {
+        delete this.storage.db.profiles[pid];
+      }
+    }
+    this.storage.db.feedback = this.storage.db.feedback.filter((f) => f.user_id !== userId);
+    this.storage.db.activationEvents = this.storage.db.activationEvents.filter(
+      (e) => e.user_id !== userId,
+    );
+    delete this.storage.db.activePreferences[userId];
+
+    this.seedStarterProfiles(userId);
+    const active = this.storage.db.activePreferences[userId];
+    if (active) {
+      active.version = prevVersion + 1;
+    }
+    this.storage.persist();
+    this.emitUpdate(userId);
+
+    const current = this.getActivePreference(userId);
+    return {
+      reset: true,
+      profiles: this.listProfiles(userId),
+      active_profile: current.active_profile,
+      active_state: current.active_state,
+    };
+  }
+
   recordExtensionHeartbeat(userId: string): { ok: boolean; synced_at: string } {
     const now = new Date().toISOString();
     this.storage.db.extensionHeartbeats[userId] = now;

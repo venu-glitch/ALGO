@@ -140,4 +140,39 @@ describe('AlgoService core API flows', () => {
     const del = algo.deleteAccount(reg.user.user_id);
     expect(del.deleted).toBe(true);
   });
+
+  it('clears learned creator rules and supports full algorithm factory reset', async () => {
+    const demo = await algo.demoLogin();
+    algo.submitFeedback(demo.user.user_id, {
+      content_key: 'vid_learn_1',
+      title: 'Great Comedy Clip',
+      creator: 'Favorite Comic',
+      reported_labels: ['comedy'],
+      action: 'allow_similar',
+    });
+    expect(
+      algo.getActivePreference(demo.user.user_id).active_profile.include_rules.creators,
+    ).toContain('Favorite Comic');
+
+    const cleared = algo.clearLearnedRules(demo.user.user_id, { scope: 'active' });
+    expect(cleared.cleared_creators).toBeGreaterThanOrEqual(1);
+    expect(cleared.active_profile.include_rules.creators).toEqual([]);
+
+    algo.createProfile(demo.user.user_id, {
+      name: 'Temporary Test Mode',
+      description: 'Will be wiped by factory reset',
+      include_rules: { categories: ['entertainment'], subcategories: ['comedy'], keywords: [], creators: [] },
+      exclude_rules: { categories: [], subcategories: [], keywords: [], creators: [] },
+      weights: { comedy: 100 },
+      languages: ['Telugu'],
+      geography: ['Hyderabad'],
+    });
+    expect(algo.listProfiles(demo.user.user_id).length).toBe(5);
+
+    const beforeResetVersion = algo.getActivePreference(demo.user.user_id).active_state.version;
+    const factory = algo.factoryResetAlgorithm(demo.user.user_id);
+    expect(factory.reset).toBe(true);
+    expect(factory.profiles.length).toBe(4);
+    expect(factory.active_state.version).toBe(beforeResetVersion + 1);
+  });
 });
