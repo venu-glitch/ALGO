@@ -1,23 +1,53 @@
 import { evaluateCardMetadata } from '@algo/preferences';
-import type { PreferenceProfile } from '@algo/shared';
+import type { ActivePreference, PreferenceProfile } from '@algo/shared';
 
 const CARD_SELECTORS = [
   'ytd-rich-item-renderer',
   'ytd-video-renderer',
   'ytd-compact-video-renderer',
   'ytd-grid-video-renderer',
+  'ytd-reel-item-renderer',
+  'ytm-shorts-lockup-view-model',
 ].join(', ');
 
 let currentProfile: PreferenceProfile | null = null;
-let filteredCount = 0;
+let currentState: ActivePreference | null = null;
+let filterMode: 'hide' | 'dim' = 'hide';
+let apiBase = 'https://algo--u6uudcs2.preview.devinapps.com';
+let hiddenCount = 0;
 
 function extractCardMetadata(card: Element): { title: string; channel?: string } | null {
-  const titleEl = card.querySelector('#video-title, a#video-title-link, span#video-title');
+  const titleEl = card.querySelector(
+    '#video-title, a#video-title-link, span#video-title, h3 a, .shortsLockupViewModelHostMetadataTitle',
+  );
   const title = titleEl?.textContent?.trim();
   if (!title) return null;
-  const channelEl = card.querySelector('ytd-channel-name a, #channel-name a, #text.ytd-channel-name');
+  const channelEl = card.querySelector(
+    'ytd-channel-name a, #channel-name a, #text.ytd-channel-name',
+  );
   const channel = channelEl?.textContent?.trim() || undefined;
   return { title, channel };
+}
+
+function updateFloatingPill(): void {
+  let pill = document.getElementById('algo-live-pill');
+  if (!currentProfile) {
+    pill?.remove();
+    return;
+  }
+  if (!pill) {
+    pill = document.createElement('div');
+    pill.id = 'algo-live-pill';
+    pill.style.cssText =
+      'position:fixed;bottom:16px;right:16px;z-index:99999;background:#0f172a;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12px;padding:8px 12px;border-radius:999px;box-shadow:0 8px 24px rgba(15,23,42,0.35);display:flex;align-items:center;gap:8px;border:1px solid #334155;';
+    document.body.appendChild(pill);
+  }
+  const version = currentState?.version ?? 1;
+  pill.innerHTML = `
+    <span style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span>
+    <span><strong>ALGO</strong>: ${currentProfile.name} (v${version}) &bull; ${hiddenCount} ${filterMode === 'hide' ? 'hidden' : 'dimmed'}</span>
+    <a href="${apiBase}" target="_blank" rel="noopener" style="color:#60a5fa;text-decoration:none;font-weight:600;margin-left:4px;">Switch &nearr;</a>
+  `;
 }
 
 function applyFilterToCard(card: HTMLElement): void {
@@ -28,81 +58,115 @@ function applyFilterToCard(card: HTMLElement): void {
   if (!meta) return;
 
   const { evaluation } = evaluateCardMetadata(currentProfile, meta);
-
   card.dataset.algoDecision = evaluation.decision;
+
   const existingBadge = card.querySelector('.algo-filter-overlay');
   if (existingBadge) existingBadge.remove();
 
   if (evaluation.decision === 'filter') {
-    filteredCount += 1;
-    card.style.opacity = '0.16';
-    card.style.filter = 'grayscale(100%)';
-    card.style.transition = 'opacity 120ms ease';
+    hiddenCount += 1;
+    if (filterMode === 'hide') {
+      card.style.display = 'none';
+    } else {
+      card.style.display = '';
+      card.style.opacity = '0.18';
+      card.style.filter = 'grayscale(100%)';
+      card.style.transition = 'opacity 120ms ease';
 
-    const overlay = document.createElement('div');
-    overlay.className = 'algo-filter-overlay';
-    overlay.style.cssText =
-      'font-size:11px;background:#0f172a;color:#fff;padding:4px 8px;border-radius:6px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;';
-    overlay.innerHTML = `<span>ALGO hid: ${evaluation.matched_rule.explanation}</span>`;
+      const overlay = document.createElement('div');
+      overlay.className = 'algo-filter-overlay';
+      overlay.style.cssText =
+        'font-size:11px;background:#0f172a;color:#fff;padding:4px 8px;border-radius:6px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;';
+      overlay.innerHTML = `<span>ALGO: ${evaluation.matched_rule.explanation}</span>`;
 
-    const btn = document.createElement('button');
-    btn.textContent = 'Show';
-    btn.style.cssText =
-      'background:#2563eb;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:10px;cursor:pointer;';
-    btn.onclick = (e) => {
-      e.stopPropagation();
-      e.preventDefault();
-      card.dataset.algoOverride = 'show';
-      card.style.opacity = '1';
-      card.style.filter = 'none';
-      overlay.remove();
-    };
-    overlay.appendChild(btn);
-    card.prepend(overlay);
+      const btn = document.createElement('button');
+      btn.textContent = 'Show';
+      btn.style.cssText =
+        'background:#2563eb;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:10px;cursor:pointer;';
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        card.dataset.algoOverride = 'show';
+        card.style.opacity = '1';
+        card.style.filter = 'none';
+        overlay.remove();
+      };
+      overlay.appendChild(btn);
+      card.prepend(overlay);
+    }
   } else {
+    card.style.display = '';
     card.style.opacity = '1';
     card.style.filter = 'none';
+    if (evaluation.decision === 'prioritise' && evaluation.recommended_action === 'highlight') {
+      card.style.outline = '2px solid rgba(37, 99, 235, 0.35)';
+      card.style.borderRadius = '12px';
+    } else {
+      card.style.outline = '';
+    }
   }
 }
 
 function scanPage(): void {
   if (!currentProfile) return;
-  filteredCount = 0;
-  const cards = document.querySelectorAll<HTMLElement>(CARD_SELECTORS);
-  cards.forEach((card) => applyFilterToCard(card));
+  hiddenCount = 0;
+  document.querySelectorAll<HTMLElement>(CARD_SELECTORS).forEach(applyFilterToCard);
+  updateFloatingPill();
 }
 
-// Load cached profile immediately from chrome.storage.local for offline / zero-flash filtering
-chrome.storage.local.get(['activeProfile']).then((data) => {
+// 1. Immediately apply cached rules from chrome.storage.local (zero-flash, works offline)
+chrome.storage.local.get(['activeProfile', 'activeState', 'filterMode', 'apiBase']).then((data) => {
+  if (data.apiBase) apiBase = data.apiBase as string;
+  if (data.filterMode === 'dim' || data.filterMode === 'hide') filterMode = data.filterMode;
+  if (data.activeState) currentState = data.activeState as ActivePreference;
   if (data.activeProfile) {
     currentProfile = data.activeProfile as PreferenceProfile;
     scanPage();
+  }
+  // 2. Request live sync from unified ALGO URL right away
+  chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }).catch(() => {});
+});
+
+// 3. Re-sync automatically whenever user returns to this YouTube tab after changing mode in ALGO URL
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }).catch(() => {});
   }
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_PROFILE_UPDATED') {
     currentProfile = msg.activeProfile as PreferenceProfile | null;
+    currentState = (msg.activeState as ActivePreference | null) ?? currentState;
+    if (msg.filterMode === 'dim' || msg.filterMode === 'hide') filterMode = msg.filterMode;
+    if (msg.apiBase) apiBase = msg.apiBase as string;
     scanPage();
-    sendResponse({ ok: true, filteredCount });
+    sendResponse({ ok: true, hiddenCount });
   }
   if (msg?.type === 'ALGO_GET_PAGE_STATS') {
-    sendResponse({ filteredCount });
+    sendResponse({ hiddenCount });
   }
 });
 
 const observer = new MutationObserver((mutations) => {
   if (!currentProfile) return;
+  let changed = false;
   for (const m of mutations) {
     m.addedNodes.forEach((node) => {
       if (!(node instanceof HTMLElement)) return;
       if (node.matches(CARD_SELECTORS)) {
         applyFilterToCard(node);
+        changed = true;
       } else {
-        node.querySelectorAll<HTMLElement>(CARD_SELECTORS).forEach(applyFilterToCard);
+        const nested = node.querySelectorAll<HTMLElement>(CARD_SELECTORS);
+        if (nested.length > 0) {
+          nested.forEach(applyFilterToCard);
+          changed = true;
+        }
       }
     });
   }
+  if (changed) updateFloatingPill();
 });
 
 observer.observe(document.documentElement, { childList: true, subtree: true });
