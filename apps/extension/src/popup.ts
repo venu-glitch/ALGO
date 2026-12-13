@@ -1,8 +1,16 @@
 import type { ActivePreference, PreferenceProfile } from '@algo/shared';
+import { LANGUAGE_OPTIONS, PLACE_OPTIONS } from './starter-profiles';
 
 const DEFAULT_API_BASE = 'https://algo--u6uudcs2.preview.devinapps.com';
 const contentEl = document.getElementById('content')!;
 const badgeEl = document.getElementById('statusBadge')!;
+
+const SYNC_LABELS: Record<string, { text: string; bg: string; fg: string }> = {
+  tab: { text: 'Synced & Active', bg: '#dcfce7', fg: '#166534' },
+  sync_code: { text: 'Code Synced', bg: '#dbeafe', fg: '#1e40af' },
+  chrome_sync: { text: 'Chrome Synced', bg: '#e0e7ff', fg: '#3730a3' },
+  standalone: { text: 'Standalone Active', bg: '#fef3c7', fg: '#92400e' },
+};
 
 async function render() {
   const data = await chrome.storage.local.get([
@@ -14,12 +22,14 @@ async function render() {
     'autoSteer',
     'strictDetox',
     'enabledPlatforms',
+    'syncSource',
   ]);
 
   const apiBase = (data.apiBase as string) || DEFAULT_API_BASE;
   const filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
   const autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
   const strictDetox = Boolean(data.strictDetox);
+  const syncSource = (data.syncSource as string) || 'standalone';
   const enabledPlatforms = {
     youtube: true,
     instagram: true,
@@ -32,49 +42,36 @@ async function render() {
   const profiles = (data.profiles as PreferenceProfile[]) || [];
 
   if (!activeProfile) {
-    badgeEl.textContent = 'Ready to sync';
-    badgeEl.style.background = '#e0f2fe';
-    badgeEl.style.color = '#075985';
-    contentEl.innerHTML = `
-      <div><strong>Auto-Sync with Unified ALGO URL</strong></div>
-      <p class="muted">Open the ALGO Web App tab and pick any mode—your YouTube tabs will sync automatically.</p>
-      <button id="syncTabBtn" class="btn-primary">Sync From Open ALGO Tab</button>
-      <button id="openBtn" class="btn-ghost">Open ALGO Web App &nearr;</button>
-      <div id="errMsg" style="color:#be123c;font-size:11px;margin-top:6px;"></div>
-    `;
-    document.getElementById('syncTabBtn')?.addEventListener('click', () => {
-      const errEl = document.getElementById('errMsg')!;
-      errEl.textContent = 'Syncing from ALGO tab...';
-      chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }, (res) => {
-        if (res?.state?.activeProfile) {
-          render();
-        } else {
-          errEl.textContent =
-            'Refresh your open ALGO tab once (Ctrl+R) and click Sync again.';
-        }
-      });
-    });
-    document.getElementById('openBtn')?.addEventListener('click', () => {
-      chrome.tabs.create({ url: apiBase });
-    });
+    chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }, () => render());
     return;
   }
 
-  badgeEl.textContent = 'Synced & Active';
-  badgeEl.style.background = '#dcfce7';
-  badgeEl.style.color = '#166534';
+  const pillStyle = SYNC_LABELS[syncSource] || SYNC_LABELS.standalone;
+  badgeEl.textContent = pillStyle.text;
+  badgeEl.style.background = pillStyle.bg;
+  badgeEl.style.color = pillStyle.fg;
 
-  const langLabel = activeProfile.languages?.[0] || 'Any Language';
-  const placeLabel = activeProfile.geography?.[0] || 'Global';
+  const langValue = activeProfile.languages?.[0] || 'Any';
+  const placeValue = activeProfile.geography?.[0] || 'Global';
+
+  const langOptionsHtml = LANGUAGE_OPTIONS.map(
+    (l) => `<option value="${l}" ${l === langValue ? 'selected' : ''}>${l}</option>`,
+  ).join('');
+  const placeOptionsHtml = PLACE_OPTIONS.map(
+    (p) => `<option value="${p}" ${p === placeValue ? 'selected' : ''}>${p}</option>`,
+  ).join('');
 
   contentEl.innerHTML = `
     <div style="margin-bottom:8px;">
       <div class="muted">Active Mode (v${activeState?.version ?? 1})</div>
       <div style="font-weight:700;font-size:14px;">${activeProfile.name}</div>
-      <div style="font-size:11px;color:#2563eb;font-weight:600;margin-top:2px;">${langLabel} &bull; ${placeLabel}</div>
+    </div>
+    <div class="row" style="margin-bottom:8px;">
+      <select id="langSelect" aria-label="Language">${langOptionsHtml}</select>
+      <select id="placeSelect" aria-label="Place">${placeOptionsHtml}</select>
     </div>
     <div id="profileList"></div>
-    <button id="loadFeedBtn" class="btn-primary" style="margin-top:8px;">Load ${activeProfile.name} on YouTube</button>
+    <button id="loadFeedBtn" class="btn-primary" style="margin-top:8px;">Open ${activeProfile.name} on YouTube</button>
     <div class="row" style="margin-top:6px;">
       <button id="modeHideBtn" class="${filterMode === 'hide' ? 'btn-primary' : 'btn-ghost'}">Full Hide</button>
       <button id="modeDimBtn" class="${filterMode === 'dim' ? 'btn-primary' : 'btn-ghost'}">Dim + Reason</button>
@@ -91,6 +88,18 @@ async function render() {
         <button id="platFacebook" class="${enabledPlatforms.facebook ? 'btn-primary' : 'btn-ghost'}" style="padding:5px 4px;font-size:11px;">FB ${enabledPlatforms.facebook ? 'ON' : 'OFF'}</button>
         <button id="platTiktok" class="${enabledPlatforms.tiktok ? 'btn-primary' : 'btn-ghost'}" style="padding:5px 4px;font-size:11px;">TT ${enabledPlatforms.tiktok ? 'ON' : 'OFF'}</button>
       </div>
+    </div>
+    <div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;">
+      <div class="muted" style="margin-bottom:4px;">Sync Across Chrome Profiles</div>
+      <div class="row">
+        <button id="copyCodeBtn" class="btn-ghost" style="font-size:11px;padding:6px;">Copy Sync Code</button>
+        <button id="togglePasteBtn" class="btn-ghost" style="font-size:11px;padding:6px;">Paste Sync Code</button>
+      </div>
+      <div id="pasteWrap" style="display:none;margin-top:6px;">
+        <input id="syncCodeInput" placeholder="Paste ALGO1:... code from your main Chrome profile" />
+        <button id="applyCodeBtn" class="btn-primary" style="margin-top:5px;padding:6px;font-size:11px;">Apply Sync Code</button>
+      </div>
+      <div id="syncMsg" style="font-size:11px;margin-top:4px;color:#0f766e;"></div>
     </div>
     <div class="row" style="margin-top:8px;">
       <button id="resetYtBtn" class="btn-ghost">Reset YT History &nearr;</button>
@@ -111,6 +120,21 @@ async function render() {
     listEl.appendChild(btn);
   }
 
+  const langSelect = document.getElementById('langSelect') as HTMLSelectElement | null;
+  const placeSelect = document.getElementById('placeSelect') as HTMLSelectElement | null;
+  const updateLangPlace = () => {
+    chrome.runtime.sendMessage(
+      {
+        type: 'ALGO_SET_LANG_PLACE',
+        language: langSelect?.value || 'Any',
+        place: placeSelect?.value || 'Global',
+      },
+      () => render(),
+    );
+  };
+  langSelect?.addEventListener('change', updateLangPlace);
+  placeSelect?.addEventListener('change', updateLangPlace);
+
   document.getElementById('loadFeedBtn')?.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'ALGO_STEER_NOW' });
   });
@@ -130,6 +154,7 @@ async function render() {
       render(),
     );
   });
+
   const bindPlatform = (id: string, key: 'youtube' | 'instagram' | 'facebook' | 'tiktok') => {
     document.getElementById(id)?.addEventListener('click', () => {
       chrome.runtime.sendMessage(
@@ -142,6 +167,51 @@ async function render() {
   bindPlatform('platInstagram', 'instagram');
   bindPlatform('platFacebook', 'facebook');
   bindPlatform('platTiktok', 'tiktok');
+
+  const syncMsg = document.getElementById('syncMsg')!;
+  document.getElementById('copyCodeBtn')?.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'ALGO_EXPORT_SYNC_CODE' }, async (res) => {
+      if (res?.ok && res.code) {
+        try {
+          await navigator.clipboard.writeText(res.code);
+          syncMsg.style.color = '#0f766e';
+          syncMsg.textContent = 'Sync Code copied! Paste it in any other Chrome profile.';
+        } catch {
+          syncMsg.style.color = '#0f766e';
+          syncMsg.textContent = res.code.slice(0, 48) + '...';
+        }
+      } else {
+        syncMsg.style.color = '#be123c';
+        syncMsg.textContent = res?.error || 'Could not copy Sync Code.';
+      }
+    });
+  });
+
+  document.getElementById('togglePasteBtn')?.addEventListener('click', () => {
+    const wrap = document.getElementById('pasteWrap');
+    if (wrap) wrap.style.display = wrap.style.display === 'none' ? 'block' : 'none';
+  });
+
+  document.getElementById('applyCodeBtn')?.addEventListener('click', () => {
+    const input = document.getElementById('syncCodeInput') as HTMLInputElement | null;
+    const code = input?.value?.trim() || '';
+    if (!code) {
+      syncMsg.style.color = '#be123c';
+      syncMsg.textContent = 'Paste a Sync Code first.';
+      return;
+    }
+    chrome.runtime.sendMessage({ type: 'ALGO_IMPORT_SYNC_CODE', code }, (res) => {
+      if (res?.ok) {
+        syncMsg.style.color = '#0f766e';
+        syncMsg.textContent = 'Synced to this Chrome profile ✓';
+        render();
+      } else {
+        syncMsg.style.color = '#be123c';
+        syncMsg.textContent = res?.error || 'Invalid Sync Code.';
+      }
+    });
+  });
+
   document.getElementById('resetYtBtn')?.addEventListener('click', () => {
     chrome.tabs.create({ url: 'https://myactivity.google.com/product/youtube' });
   });
@@ -150,5 +220,5 @@ async function render() {
   });
 }
 
-// Auto-pull on popup open so it connects with zero clicks if ALGO tab is open!
+// Auto-pull on popup open (and seed standalone starter modes if no ALGO tab is open in this profile)
 chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }, () => render());
