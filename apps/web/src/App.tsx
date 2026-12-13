@@ -174,13 +174,14 @@ export function App() {
       setAdapters(plat.adapters);
       setDiscovery(feed);
 
-      // Push live state to ALGO Chrome extension bridge (same-origin, zero cookie issues)
+      // Push live state + Hybrid/MMR/Bandit ranked feed to ALGO Chrome extension bridge
       const syncPayload = {
         apiBase: window.location.origin,
         token,
         activeProfile: act.active_profile,
         activeState: act.active_state,
         profiles: profs,
+        discoveryItems: feed.items,
         strictDetox: localStorage.getItem('algo_strict_detox') === '1',
         syncedAt: new Date().toISOString(),
       };

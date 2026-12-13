@@ -1,5 +1,5 @@
 import { evaluateCardMetadata } from '@algo/preferences';
-import type { ActivePreference, PreferenceProfile } from '@algo/shared';
+import type { ActivePreference, DiscoveryItem, PreferenceProfile } from '@algo/shared';
 
 const CARD_SELECTORS = [
   'ytd-rich-item-renderer',
@@ -12,11 +12,20 @@ const CARD_SELECTORS = [
 
 let currentProfile: PreferenceProfile | null = null;
 let currentState: ActivePreference | null = null;
+let discoveryItems: DiscoveryItem[] = [];
 let filterMode: 'hide' | 'dim' = 'hide';
 let autoSteer = true;
 let strictDetox = false;
 let apiBase = 'https://algo--u6uudcs2.preview.devinapps.com';
 let hiddenCount = 0;
+
+function isYouTubeDarkMode(): boolean {
+  return (
+    document.documentElement.hasAttribute('dark') ||
+    document.body?.hasAttribute('dark') ||
+    getComputedStyle(document.documentElement).backgroundColor === 'rgb(15, 15, 15)'
+  );
+}
 
 function applyStrictDetoxStyles(): void {
   const existing = document.getElementById('algo-detox-style');
@@ -40,149 +49,323 @@ function applyStrictDetoxStyles(): void {
   (document.head || document.documentElement).appendChild(style);
 }
 
-const CATEGORY_SEARCH_TERMS: Record<string, string> = {
-  comedy: 'standup comedy funny',
-  drama: 'drama web series short film',
-  romcoms: 'romcom romantic comedy',
-  sitcoms: 'sitcom comedy episodes',
-  learning: 'science coding tutorial',
-  technology: 'tech software engineering',
-  travel: 'travel vlog documentary',
-  music: 'music live performance',
-  motivation: 'motivation productivity',
-  spiritual: 'meditation calm mindfulness',
-  wellness: 'health fitness wellness',
-  finance: 'personal finance investing',
-  sports: 'sports highlights',
-  gaming: 'gaming gameplay',
-  cooking: 'cooking recipes',
-  news: 'world documentary',
-  entertainment: 'entertainment highlights',
-  politics: 'political satire',
-};
+/**
+ * Renders ALGO's ranked Discovery Feed seamlessly inside YouTube's native Home page (https://www.youtube.com/)
+ * so the URL stays clean, the search bar stays empty, and everything happens silently in the background.
+ */
+function renderNativeHomeFeed(): void {
+  const isHome = window.location.pathname === '/' || window.location.pathname === '';
+  const shouldShowNativeFeed = Boolean(isHome && autoSteer && currentProfile && discoveryItems.length > 0);
 
-function buildYouTubeQueryForProfile(profile: PreferenceProfile): string {
-  const weighted = Object.entries(profile.weights || {})
-    .filter(([, w]) => typeof w === 'number' && w > 0)
-    .sort((a, b) => b[1] - a[1])
-    .map(([cat]) => cat);
+  let homeStyle = document.getElementById('algo-home-hide-style') as HTMLStyleElement | null;
+  let container = document.getElementById('algo-native-home-feed') as HTMLDivElement | null;
 
-  const subcats = profile.include_rules?.subcategories || [];
-  const cats =
-    weighted.length > 0
-      ? weighted
-      : subcats.length > 0
-        ? subcats
-        : profile.include_rules?.categories || [];
-
-  let genreQuery = profile.name;
-  if (cats.length > 0) {
-    genreQuery = cats
-      .slice(0, 2)
-      .map((c: string) => CATEGORY_SEARCH_TERMS[c.toLowerCase()] || c.replace(/_/g, ' '))
-      .join(' ');
-  } else if (profile.include_rules?.keywords && profile.include_rules.keywords.length > 0) {
-    genreQuery = profile.include_rules.keywords.slice(0, 3).join(' ');
-  }
-
-  const rawLang = profile.languages?.[0]?.trim() || '';
-  const lang =
-    rawLang.toLowerCase() === 'any'
-      ? ''
-      : rawLang.toLowerCase() === 'en'
-        ? 'English'
-        : rawLang;
-  const rawPlace = profile.geography?.[0]?.trim() || '';
-  const place = rawPlace.toLowerCase() === 'global' ? '' : rawPlace;
-
-  return [lang, place, genreQuery].filter(Boolean).join(' ').trim();
-}
-
-function steerYouTubeToProfile(profile: PreferenceProfile, force = false): void {
-  const path = window.location.pathname;
-  const isWatchingVideo = path.startsWith('/watch') || path.startsWith('/shorts/');
-  if (!force && isWatchingVideo) return;
-
-  const query = buildYouTubeQueryForProfile(profile);
-  const currentParams = new URLSearchParams(window.location.search);
-  if (
-    !force &&
-    path === '/results' &&
-    currentParams.get('algo_mode') === profile.profile_id &&
-    currentParams.get('search_query') === query
-  ) {
+  if (!shouldShowNativeFeed) {
+    homeStyle?.remove();
+    container?.remove();
     return;
   }
 
-  try {
-    sessionStorage.setItem('algo_last_steered_profile', profile.profile_id);
-  } catch {
-    // ignore storage errors
+  // Hide YouTube's default empty nudge / cluttered home grid only while on Home
+  if (!homeStyle) {
+    homeStyle = document.createElement('style');
+    homeStyle.id = 'algo-home-hide-style';
+    homeStyle.textContent = `
+      ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #contents,
+      ytd-browse[page-subtype="home"] ytd-feed-nudge-renderer {
+        display: none !important;
+      }
+      #algo-native-home-feed {
+        width: 100%;
+        max-width: 1520px;
+        margin: 0 auto;
+        padding: 16px 24px 64px 24px;
+        box-sizing: border-box;
+        font-family: "Roboto", "Arial", sans-serif;
+      }
+      .algo-yt-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+        gap: 24px 16px;
+      }
+      .algo-yt-card {
+        display: flex;
+        flex-direction: column;
+        cursor: pointer;
+        text-decoration: none;
+        color: inherit;
+      }
+      .algo-yt-thumb-wrap {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border-radius: 12px;
+        overflow: hidden;
+        background: #0f172a;
+      }
+      .algo-yt-thumb {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        transition: transform 0.18s ease;
+      }
+      .algo-yt-card:hover .algo-yt-thumb {
+        transform: scale(1.02);
+      }
+      .algo-yt-duration {
+        position: absolute;
+        bottom: 8px;
+        right: 8px;
+        background: rgba(0, 0, 0, 0.82);
+        color: #fff;
+        font-size: 12px;
+        font-weight: 500;
+        padding: 2px 6px;
+        border-radius: 4px;
+      }
+      .algo-yt-title {
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.35;
+        margin: 10px 0 4px 0;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .algo-yt-meta {
+        font-size: 13px;
+        opacity: 0.72;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .algo-yt-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 6px;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+      }
+      .algo-yt-card:hover .algo-yt-actions {
+        opacity: 1;
+      }
+      .algo-yt-act-btn {
+        border: none;
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+    `;
+    (document.head || document.documentElement).appendChild(homeStyle);
   }
 
-  const targetUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
-    query,
-  )}&algo_mode=${encodeURIComponent(profile.profile_id)}`;
-  window.location.assign(targetUrl);
-}
+  const host =
+    document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
+    document.querySelector('ytd-browse[page-subtype="home"] #primary') ||
+    document.querySelector('ytd-browse[page-subtype="home"]');
+  if (!host) return;
 
-function maybeSteerEmptyHome(): void {
-  if (!currentProfile || !autoSteer) return;
-  if (window.location.pathname !== '/') return;
-  const hasEmptyNudge = Boolean(document.querySelector('ytd-feed-nudge-renderer'));
-  const hasCards = document.querySelectorAll(CARD_SELECTORS).length > 0;
-  if (hasEmptyNudge && !hasCards) {
-    const last = sessionStorage.getItem('algo_last_steered_profile');
-    if (last !== currentProfile.profile_id) {
-      steerYouTubeToProfile(currentProfile, false);
-    }
+  const dark = isYouTubeDarkMode();
+  const textColor = dark ? '#f1f1f1' : '#0f0f0f';
+  const mutedBg = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
+
+  const renderKey = `${currentProfile!.profile_id}:${currentState?.version ?? 0}:${discoveryItems
+    .map((i) => i.video_id)
+    .join(',')}:${dark}`;
+
+  if (container && container.dataset.algoRenderKey === renderKey) {
+    return;
   }
+
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'algo-native-home-feed';
+    host.prepend(container);
+  }
+  container.dataset.algoRenderKey = renderKey;
+  container.style.color = textColor;
+
+  const lang = currentProfile!.languages?.[0] || 'Any';
+  const place = currentProfile!.geography?.[0] || 'Global';
+
+  container.innerHTML = '';
+
+  // Subtle native-feeling chip header (no search query exposed!)
+  const header = document.createElement('div');
+  header.style.cssText =
+    'display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px;';
+
+  const left = document.createElement('div');
+  left.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+  left.innerHTML = `
+    <span style="display:inline-flex;align-items:center;gap:6px;background:${dark ? '#fff' : '#0f0f0f'};color:${dark ? '#0f0f0f' : '#fff'};padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;">
+      <span style="width:7px;height:7px;border-radius:999px;background:#10b981;display:inline-block;"></span>
+      ${currentProfile!.name}
+    </span>
+    <span style="background:${mutedBg};padding:6px 12px;border-radius:8px;font-size:13px;font-weight:500;">
+      ${lang} &bull; ${place}
+    </span>
+  `;
+  header.appendChild(left);
+
+  const right = document.createElement('div');
+  right.style.cssText = 'display:flex;align-items:center;gap:8px;';
+  const openAlgoBtn = document.createElement('button');
+  openAlgoBtn.textContent = 'Tune in ALGO ↗';
+  openAlgoBtn.style.cssText = `border:none;background:${mutedBg};color:${textColor};padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;`;
+  openAlgoBtn.onclick = () => window.open(apiBase, '_blank');
+  right.appendChild(openAlgoBtn);
+  header.appendChild(right);
+  container.appendChild(header);
+
+  // Native YouTube-style video grid
+  const grid = document.createElement('div');
+  grid.className = 'algo-yt-grid';
+
+  for (const item of discoveryItems) {
+    const card = document.createElement('div');
+    card.className = 'algo-yt-card';
+
+    const openWatch = () => {
+      chrome.runtime
+        .sendMessage({
+          type: 'ALGO_YT_FEEDBACK',
+          feedback: {
+            content_key: item.video_id,
+            title: item.title,
+            creator: item.channel,
+            reported_labels: [item.category, item.subcategory],
+            action: 'watched',
+          },
+        })
+        .catch(() => {});
+      window.location.assign(`https://www.youtube.com/watch?v=${encodeURIComponent(item.video_id)}`);
+    };
+
+    const thumbWrap = document.createElement('div');
+    thumbWrap.className = 'algo-yt-thumb-wrap';
+    thumbWrap.onclick = openWatch;
+    thumbWrap.innerHTML = `
+      <img class="algo-yt-thumb" src="${item.thumbnail_url}" alt="" loading="lazy" />
+      <span class="algo-yt-duration">${item.duration || ''}</span>
+    `;
+    card.appendChild(thumbWrap);
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'algo-yt-title';
+    titleEl.textContent = item.title;
+    titleEl.onclick = openWatch;
+    card.appendChild(titleEl);
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'algo-yt-meta';
+    const scoreTag = item.ranking
+      ? item.ranking.bucket === 'explore'
+        ? `Discovery`
+        : `${item.ranking.final_score}% match`
+      : '';
+    metaEl.innerHTML = `<span>${item.channel}</span><span style="font-size:11px;opacity:0.8;">${scoreTag}</span>`;
+    card.appendChild(metaEl);
+
+    const actions = document.createElement('div');
+    actions.className = 'algo-yt-actions';
+
+    const moreBtn = document.createElement('button');
+    moreBtn.className = 'algo-yt-act-btn';
+    moreBtn.textContent = '+ More like this';
+    moreBtn.style.cssText = 'background:#dcfce7;color:#166534;';
+    moreBtn.onclick = (e) => {
+      e.stopPropagation();
+      moreBtn.textContent = 'Boosted ✓';
+      chrome.runtime
+        .sendMessage({
+          type: 'ALGO_YT_FEEDBACK',
+          feedback: {
+            content_key: item.video_id,
+            title: item.title,
+            creator: item.channel,
+            reported_labels: [item.category, item.subcategory],
+            action: 'allow_similar',
+          },
+        })
+        .catch(() => {});
+    };
+
+    const hideBtn = document.createElement('button');
+    hideBtn.className = 'algo-yt-act-btn';
+    hideBtn.textContent = 'Never show';
+    hideBtn.style.cssText = 'background:#ffe4e6;color:#9f1239;';
+    hideBtn.onclick = (e) => {
+      e.stopPropagation();
+      card.style.display = 'none';
+      chrome.runtime
+        .sendMessage({
+          type: 'ALGO_YT_FEEDBACK',
+          feedback: {
+            content_key: item.video_id,
+            title: item.title,
+            creator: item.channel,
+            reported_labels: [item.category, item.subcategory],
+            action: 'hide_similar',
+          },
+        })
+        .catch(() => {});
+    };
+
+    actions.appendChild(moreBtn);
+    actions.appendChild(hideBtn);
+    card.appendChild(actions);
+
+    grid.appendChild(card);
+  }
+
+  container.appendChild(grid);
 }
 
 function extractCardMetadata(card: Element): { title: string; channel?: string } | null {
   const titleEl = card.querySelector(
-    '#video-title, a#video-title-link, span#video-title, h3 a, .shortsLockupViewModelHostMetadataTitle',
+    '#video-title, a#video-title-link, h3 a, .shortsLockupViewModelHostMetadataTitle',
   );
   const title = titleEl?.textContent?.trim();
   if (!title) return null;
+
   const channelEl = card.querySelector(
-    'ytd-channel-name a, #channel-name a, #text.ytd-channel-name',
+    '#channel-name #text, ytd-channel-name #text, .ytd-channel-name a',
   );
   const channel = channelEl?.textContent?.trim() || undefined;
   return { title, channel };
 }
 
 function updateFloatingPill(): void {
-  let pill = document.getElementById('algo-live-pill');
-  if (!currentProfile) {
-    pill?.remove();
-    return;
-  }
+  if (!currentProfile) return;
+  let pill = document.getElementById('algo-floating-pill') as HTMLDivElement | null;
   if (!pill) {
     pill = document.createElement('div');
-    pill.id = 'algo-live-pill';
+    pill.id = 'algo-floating-pill';
     pill.style.cssText =
-      'position:fixed;bottom:16px;right:16px;z-index:99999;background:#0f172a;color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12px;padding:8px 12px;border-radius:999px;box-shadow:0 8px 24px rgba(15,23,42,0.35);display:flex;align-items:center;gap:8px;border:1px solid #334155;';
+      'position:fixed;bottom:16px;right:16px;z-index:9999;background:#0f172a;color:#f8fafc;padding:8px 14px;border-radius:999px;font-family:system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(15,23,42,0.35);display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,0.14);';
     document.body.appendChild(pill);
   }
+
   const version = currentState?.version ?? 1;
-  pill.innerHTML = `
-    <span style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span>
-    <span><strong>ALGO</strong>: ${currentProfile.name} (v${version}) &bull; ${hiddenCount} ${filterMode === 'hide' ? 'hidden' : 'dimmed'}</span>
-    <button id="algo-pill-load-feed" style="background:#2563eb;color:#fff;border:0;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:600;cursor:pointer;">Load Feed</button>
-    <a href="${apiBase}" target="_blank" rel="noopener" style="color:#60a5fa;text-decoration:none;font-weight:600;">Switch &nearr;</a>
-  `;
-  const loadBtn = pill.querySelector('#algo-pill-load-feed') as HTMLButtonElement | null;
-  if (loadBtn) {
-    loadBtn.onclick = () => {
-      if (currentProfile) steerYouTubeToProfile(currentProfile, true);
-    };
-  }
+  const label = hiddenCount > 0 ? `${hiddenCount} filtered` : 'Synced';
+  pill.innerHTML = '';
+
+  const statusSpan = document.createElement('span');
+  statusSpan.style.cssText = 'display:inline-flex;align-items:center;gap:8px;cursor:pointer;';
+  statusSpan.title = 'Open ALGO Unified Control Panel';
+  statusSpan.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:#10b981;display:inline-block;"></span><span>ALGO: ${currentProfile.name} (v${version})</span><span style="opacity:0.7;">&bull; ${label}</span>`;
+  statusSpan.onclick = () => window.open(apiBase, '_blank');
+  pill.appendChild(statusSpan);
 }
 
 function applyFilterToCard(card: HTMLElement): void {
   if (!currentProfile) return;
-  if (card.dataset.algoOverride === 'show') return;
+  if (card.dataset.algoBypass === '1') return;
 
   const meta = extractCardMetadata(card);
   if (!meta) return;
@@ -190,8 +373,8 @@ function applyFilterToCard(card: HTMLElement): void {
   const { evaluation } = evaluateCardMetadata(currentProfile, meta);
   card.dataset.algoDecision = evaluation.decision;
 
-  const existingBadge = card.querySelector('.algo-filter-overlay');
-  if (existingBadge) existingBadge.remove();
+  const existingOverlay = card.querySelector('.algo-filter-overlay');
+  if (existingOverlay) existingOverlay.remove();
 
   if (evaluation.decision === 'filter') {
     hiddenCount += 1;
@@ -199,24 +382,25 @@ function applyFilterToCard(card: HTMLElement): void {
       card.style.display = 'none';
     } else {
       card.style.display = '';
-      card.style.opacity = '0.18';
+      card.style.opacity = '0.16';
       card.style.filter = 'grayscale(100%)';
-      card.style.transition = 'opacity 120ms ease';
+      card.style.position = 'relative';
 
       const overlay = document.createElement('div');
       overlay.className = 'algo-filter-overlay';
       overlay.style.cssText =
-        'font-size:11px;background:#0f172a;color:#fff;padding:4px 8px;border-radius:6px;margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:8px;';
-      overlay.innerHTML = `<span>ALGO: ${evaluation.matched_rule.explanation}</span>`;
+        'position:absolute;inset:6px;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(15,23,42,0.88);color:#fff;padding:8px 12px;border-radius:10px;font-size:12px;font-family:system-ui,sans-serif;pointer-events:auto;';
+      overlay.innerHTML = `<span><strong>ALGO Filtered</strong> (Rank ${evaluation.matched_rule.rank}): ${evaluation.matched_rule.matched_value}</span>`;
 
       const btn = document.createElement('button');
       btn.textContent = 'Show';
       btn.style.cssText =
-        'background:#2563eb;color:#fff;border:0;border-radius:4px;padding:2px 6px;font-size:10px;cursor:pointer;';
+        'background:#2563eb;color:#fff;border:none;border-radius:6px;padding:4px 10px;font-size:11px;font-weight:600;cursor:pointer;';
       btn.onclick = (e) => {
-        e.stopPropagation();
         e.preventDefault();
-        card.dataset.algoOverride = 'show';
+        e.stopPropagation();
+        card.dataset.algoBypass = '1';
+        card.style.display = '';
         card.style.opacity = '1';
         card.style.filter = 'none';
         overlay.remove();
@@ -239,27 +423,39 @@ function applyFilterToCard(card: HTMLElement): void {
 
 function scanPage(): void {
   applyStrictDetoxStyles();
+  renderNativeHomeFeed();
   if (!currentProfile) return;
   hiddenCount = 0;
-  document.querySelectorAll<HTMLElement>(CARD_SELECTORS).forEach(applyFilterToCard);
+  if (window.location.pathname !== '/' || !autoSteer || discoveryItems.length === 0) {
+    document.querySelectorAll<HTMLElement>(CARD_SELECTORS).forEach(applyFilterToCard);
+  }
   updateFloatingPill();
-  maybeSteerEmptyHome();
 }
 
-// 1. Immediately apply cached rules from chrome.storage.local (zero-flash, works offline)
+// 1. Immediately apply cached rules & feed from chrome.storage.local (zero-flash, works offline)
 chrome.storage.local
-  .get(['activeProfile', 'activeState', 'filterMode', 'autoSteer', 'strictDetox', 'apiBase'])
+  .get([
+    'activeProfile',
+    'activeState',
+    'discoveryItems',
+    'filterMode',
+    'autoSteer',
+    'strictDetox',
+    'apiBase',
+  ])
   .then((data) => {
     if (data.apiBase) apiBase = data.apiBase as string;
     if (data.filterMode === 'dim' || data.filterMode === 'hide') filterMode = data.filterMode;
     autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
     strictDetox = Boolean(data.strictDetox);
-    applyStrictDetoxStyles();
+    if (Array.isArray(data.discoveryItems)) {
+      discoveryItems = data.discoveryItems as DiscoveryItem[];
+    }
     if (data.activeState) currentState = data.activeState as ActivePreference;
     if (data.activeProfile) {
       currentProfile = data.activeProfile as PreferenceProfile;
-      scanPage();
     }
+    scanPage();
     // 2. Request live sync from unified ALGO URL right away
     chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }).catch(() => {});
   });
@@ -273,20 +469,16 @@ document.addEventListener('visibilitychange', () => {
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_PROFILE_UPDATED') {
-    const prevId = currentProfile?.profile_id ?? null;
     currentProfile = msg.activeProfile as PreferenceProfile | null;
     currentState = (msg.activeState as ActivePreference | null) ?? currentState;
+    if (Array.isArray(msg.discoveryItems)) {
+      discoveryItems = msg.discoveryItems as DiscoveryItem[];
+    }
     if (msg.filterMode === 'dim' || msg.filterMode === 'hide') filterMode = msg.filterMode;
     if (typeof msg.autoSteer === 'boolean') autoSteer = msg.autoSteer;
     if (typeof msg.strictDetox === 'boolean') strictDetox = msg.strictDetox;
     if (msg.apiBase) apiBase = msg.apiBase as string;
     scanPage();
-    const shouldSteer =
-      Boolean(currentProfile) &&
-      (Boolean(msg.steerNow) || (autoSteer && currentProfile!.profile_id !== prevId));
-    if (shouldSteer && currentProfile) {
-      steerYouTubeToProfile(currentProfile, Boolean(msg.steerNow));
-    }
     sendResponse({ ok: true, hiddenCount });
   }
   if (msg?.type === 'ALGO_GET_PAGE_STATS') {
@@ -296,14 +488,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 const observer = new MutationObserver((mutations) => {
   if (!currentProfile) return;
+  if (window.location.pathname === '/' && autoSteer && discoveryItems.length > 0) {
+    renderNativeHomeFeed();
+    return;
+  }
   let changed = false;
-  let sawNudge = false;
   for (const m of mutations) {
     m.addedNodes.forEach((node) => {
       if (!(node instanceof HTMLElement)) return;
-      if (node.tagName === 'YTD-FEED-NUDGE-RENDERER' || node.querySelector('ytd-feed-nudge-renderer')) {
-        sawNudge = true;
-      }
       if (node.matches(CARD_SELECTORS)) {
         applyFilterToCard(node);
         changed = true;
@@ -317,7 +509,6 @@ const observer = new MutationObserver((mutations) => {
     });
   }
   if (changed) updateFloatingPill();
-  if (sawNudge) maybeSteerEmptyHome();
 });
 
 document.addEventListener('yt-navigate-finish', () => {

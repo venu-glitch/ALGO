@@ -68,5 +68,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       .catch((err) => sendResponse({ ok: false, error: String(err) }));
     return true;
   }
+
+  if (msg?.type === 'ALGO_BRIDGE_FEEDBACK' && msg.feedback) {
+    const token = localStorage.getItem('algo_token');
+    if (!token) {
+      sendResponse({ ok: false });
+      return true;
+    }
+    fetch('/v1/content/feedback', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(msg.feedback),
+    })
+      .then((r) => r.json())
+      .then((data) => sendResponse({ ok: Boolean(data?.saved), data }))
+      .catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   return false;
 });
