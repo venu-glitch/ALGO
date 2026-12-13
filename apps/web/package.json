@@ -1,0 +1,30 @@
+{
+  "name": "@algo/web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "vite preview --host 0.0.0.0 --port 5173",
+    "test": "echo 'web unit checks covered by typecheck and build'"
+  },
+  "dependencies": {
+    "@algo/api-client": "workspace:*",
+    "@algo/preferences": "workspace:*",
+    "@algo/shared": "workspace:*",
+    "@algo/taxonomy": "workspace:*",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.0.0",
+    "vite": "^6.0.6"
+  }
+}

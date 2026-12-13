@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "ALGO — Your Feed. Your Rules.",
+  "version": "1.0.0",
+  "description": "Applies your active ALGO content preference profile locally to YouTube desktop pages (<50ms, offline-capable).",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "http://localhost:4000/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "ALGO Control",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*"],
+      "js": ["youtube-content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

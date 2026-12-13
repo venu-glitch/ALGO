@@ -1,0 +1,19 @@
+{
+  "name": "@algo/extension",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "echo 'extension logic shares @algo/preferences unit tests'"
+  },
+  "dependencies": {
+    "@algo/preferences": "workspace:*",
+    "@algo/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.0.287",
+    "esbuild": "^0.25.0"
+  }
+}
