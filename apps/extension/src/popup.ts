@@ -11,10 +11,12 @@ async function render() {
     'activeState',
     'profiles',
     'filterMode',
+    'autoSteer',
   ]);
 
   const apiBase = (data.apiBase as string) || DEFAULT_API_BASE;
   const filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
+  const autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
   const activeProfile = data.activeProfile as PreferenceProfile | null;
   const activeState = data.activeState as ActivePreference | null;
   const profiles = (data.profiles as PreferenceProfile[]) || [];
@@ -58,12 +60,13 @@ async function render() {
       <div style="font-weight:700;font-size:14px;">${activeProfile.name}</div>
     </div>
     <div id="profileList"></div>
-    <div class="row" style="margin-top:10px;">
+    <button id="loadFeedBtn" class="btn-primary" style="margin-top:8px;">Load ${activeProfile.name} on YouTube</button>
+    <div class="row" style="margin-top:6px;">
       <button id="modeHideBtn" class="${filterMode === 'hide' ? 'btn-primary' : 'btn-ghost'}">Full Hide</button>
       <button id="modeDimBtn" class="${filterMode === 'dim' ? 'btn-primary' : 'btn-ghost'}">Dim + Reason</button>
     </div>
     <div class="row">
-      <button id="syncBtn" class="btn-ghost">Sync Now</button>
+      <button id="autoSteerBtn" class="${autoSteer ? 'btn-primary' : 'btn-ghost'}">Auto-Steer: ${autoSteer ? 'ON' : 'OFF'}</button>
       <button id="openDashBtn" class="btn-ghost">Open ALGO &nearr;</button>
     </div>
   `;
@@ -81,14 +84,19 @@ async function render() {
     listEl.appendChild(btn);
   }
 
+  document.getElementById('loadFeedBtn')?.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'ALGO_STEER_NOW' });
+  });
   document.getElementById('modeHideBtn')?.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'ALGO_SET_FILTER_MODE', filterMode: 'hide' }, () => render());
   });
   document.getElementById('modeDimBtn')?.addEventListener('click', () => {
     chrome.runtime.sendMessage({ type: 'ALGO_SET_FILTER_MODE', filterMode: 'dim' }, () => render());
   });
-  document.getElementById('syncBtn')?.addEventListener('click', () => {
-    chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }, () => render());
+  document.getElementById('autoSteerBtn')?.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'ALGO_SET_AUTO_STEER', autoSteer: !autoSteer }, () =>
+      render(),
+    );
   });
   document.getElementById('openDashBtn')?.addEventListener('click', () => {
     chrome.tabs.create({ url: apiBase });

@@ -13,8 +13,88 @@ const CARD_SELECTORS = [
 let currentProfile: PreferenceProfile | null = null;
 let currentState: ActivePreference | null = null;
 let filterMode: 'hide' | 'dim' = 'hide';
+let autoSteer = true;
 let apiBase = 'https://algo--u6uudcs2.preview.devinapps.com';
 let hiddenCount = 0;
+
+const CATEGORY_SEARCH_TERMS: Record<string, string> = {
+  comedy: 'standup comedy funny',
+  learning: 'science coding tutorial',
+  technology: 'tech software engineering',
+  travel: 'travel vlog documentary',
+  music: 'music live performance',
+  motivation: 'motivation productivity',
+  spiritual: 'meditation calm mindfulness',
+  wellness: 'health fitness wellness',
+  finance: 'personal finance investing',
+  sports: 'sports highlights',
+  gaming: 'gaming gameplay',
+  cooking: 'cooking recipes',
+  news: 'world documentary',
+  entertainment: 'entertainment highlights',
+  politics: 'political satire',
+};
+
+function buildYouTubeQueryForProfile(profile: PreferenceProfile): string {
+  const weighted = Object.entries(profile.weights || {})
+    .filter(([, w]) => typeof w === 'number' && w > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([cat]) => cat);
+
+  const cats = weighted.length > 0 ? weighted : profile.include_rules?.categories || [];
+  if (cats.length > 0) {
+    const terms = cats
+      .slice(0, 2)
+      .map((c: string) => CATEGORY_SEARCH_TERMS[c.toLowerCase()] || c.replace(/_/g, ' '));
+    return terms.join(' ');
+  }
+  const kw = profile.include_rules?.keywords || [];
+  if (kw.length > 0) {
+    return kw.slice(0, 3).join(' ');
+  }
+  return profile.name;
+}
+
+function steerYouTubeToProfile(profile: PreferenceProfile, force = false): void {
+  const path = window.location.pathname;
+  const isWatchingVideo = path.startsWith('/watch') || path.startsWith('/shorts/');
+  if (!force && isWatchingVideo) return;
+
+  const query = buildYouTubeQueryForProfile(profile);
+  const currentParams = new URLSearchParams(window.location.search);
+  if (
+    !force &&
+    path === '/results' &&
+    currentParams.get('algo_mode') === profile.profile_id &&
+    currentParams.get('search_query') === query
+  ) {
+    return;
+  }
+
+  try {
+    sessionStorage.setItem('algo_last_steered_profile', profile.profile_id);
+  } catch {
+    // ignore storage errors
+  }
+
+  const targetUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
+    query,
+  )}&algo_mode=${encodeURIComponent(profile.profile_id)}`;
+  window.location.assign(targetUrl);
+}
+
+function maybeSteerEmptyHome(): void {
+  if (!currentProfile || !autoSteer) return;
+  if (window.location.pathname !== '/') return;
+  const hasEmptyNudge = Boolean(document.querySelector('ytd-feed-nudge-renderer'));
+  const hasCards = document.querySelectorAll(CARD_SELECTORS).length > 0;
+  if (hasEmptyNudge && !hasCards) {
+    const last = sessionStorage.getItem('algo_last_steered_profile');
+    if (last !== currentProfile.profile_id) {
+      steerYouTubeToProfile(currentProfile, false);
+    }
+  }
+}
 
 function extractCardMetadata(card: Element): { title: string; channel?: string } | null {
   const titleEl = card.querySelector(
@@ -46,8 +126,15 @@ function updateFloatingPill(): void {
   pill.innerHTML = `
     <span style="width:8px;height:8px;border-radius:50%;background:#10b981;display:inline-block;"></span>
     <span><strong>ALGO</strong>: ${currentProfile.name} (v${version}) &bull; ${hiddenCount} ${filterMode === 'hide' ? 'hidden' : 'dimmed'}</span>
-    <a href="${apiBase}" target="_blank" rel="noopener" style="color:#60a5fa;text-decoration:none;font-weight:600;margin-left:4px;">Switch &nearr;</a>
+    <button id="algo-pill-load-feed" style="background:#2563eb;color:#fff;border:0;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:600;cursor:pointer;">Load Feed</button>
+    <a href="${apiBase}" target="_blank" rel="noopener" style="color:#60a5fa;text-decoration:none;font-weight:600;">Switch &nearr;</a>
   `;
+  const loadBtn = pill.querySelector('#algo-pill-load-feed') as HTMLButtonElement | null;
+  if (loadBtn) {
+    loadBtn.onclick = () => {
+      if (currentProfile) steerYouTubeToProfile(currentProfile, true);
+    };
+  }
 }
 
 function applyFilterToCard(card: HTMLElement): void {
@@ -112,20 +199,24 @@ function scanPage(): void {
   hiddenCount = 0;
   document.querySelectorAll<HTMLElement>(CARD_SELECTORS).forEach(applyFilterToCard);
   updateFloatingPill();
+  maybeSteerEmptyHome();
 }
 
 // 1. Immediately apply cached rules from chrome.storage.local (zero-flash, works offline)
-chrome.storage.local.get(['activeProfile', 'activeState', 'filterMode', 'apiBase']).then((data) => {
-  if (data.apiBase) apiBase = data.apiBase as string;
-  if (data.filterMode === 'dim' || data.filterMode === 'hide') filterMode = data.filterMode;
-  if (data.activeState) currentState = data.activeState as ActivePreference;
-  if (data.activeProfile) {
-    currentProfile = data.activeProfile as PreferenceProfile;
-    scanPage();
-  }
-  // 2. Request live sync from unified ALGO URL right away
-  chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }).catch(() => {});
-});
+chrome.storage.local
+  .get(['activeProfile', 'activeState', 'filterMode', 'autoSteer', 'apiBase'])
+  .then((data) => {
+    if (data.apiBase) apiBase = data.apiBase as string;
+    if (data.filterMode === 'dim' || data.filterMode === 'hide') filterMode = data.filterMode;
+    autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
+    if (data.activeState) currentState = data.activeState as ActivePreference;
+    if (data.activeProfile) {
+      currentProfile = data.activeProfile as PreferenceProfile;
+      scanPage();
+    }
+    // 2. Request live sync from unified ALGO URL right away
+    chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }).catch(() => {});
+  });
 
 // 3. Re-sync automatically whenever user returns to this YouTube tab after changing mode in ALGO URL
 document.addEventListener('visibilitychange', () => {
@@ -136,11 +227,19 @@ document.addEventListener('visibilitychange', () => {
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_PROFILE_UPDATED') {
+    const prevId = currentProfile?.profile_id ?? null;
     currentProfile = msg.activeProfile as PreferenceProfile | null;
     currentState = (msg.activeState as ActivePreference | null) ?? currentState;
     if (msg.filterMode === 'dim' || msg.filterMode === 'hide') filterMode = msg.filterMode;
+    if (typeof msg.autoSteer === 'boolean') autoSteer = msg.autoSteer;
     if (msg.apiBase) apiBase = msg.apiBase as string;
     scanPage();
+    const shouldSteer =
+      Boolean(currentProfile) &&
+      (Boolean(msg.steerNow) || (autoSteer && currentProfile!.profile_id !== prevId));
+    if (shouldSteer && currentProfile) {
+      steerYouTubeToProfile(currentProfile, Boolean(msg.steerNow));
+    }
     sendResponse({ ok: true, hiddenCount });
   }
   if (msg?.type === 'ALGO_GET_PAGE_STATS') {
@@ -151,9 +250,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 const observer = new MutationObserver((mutations) => {
   if (!currentProfile) return;
   let changed = false;
+  let sawNudge = false;
   for (const m of mutations) {
     m.addedNodes.forEach((node) => {
       if (!(node instanceof HTMLElement)) return;
+      if (node.tagName === 'YTD-FEED-NUDGE-RENDERER' || node.querySelector('ytd-feed-nudge-renderer')) {
+        sawNudge = true;
+      }
       if (node.matches(CARD_SELECTORS)) {
         applyFilterToCard(node);
         changed = true;
@@ -167,6 +270,11 @@ const observer = new MutationObserver((mutations) => {
     });
   }
   if (changed) updateFloatingPill();
+  if (sawNudge) maybeSteerEmptyHome();
+});
+
+document.addEventListener('yt-navigate-finish', () => {
+  scanPage();
 });
 
 observer.observe(document.documentElement, { childList: true, subtree: true });

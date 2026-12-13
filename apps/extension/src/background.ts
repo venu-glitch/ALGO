@@ -9,6 +9,7 @@ export interface StoredExtensionState {
   activeState: ActivePreference | null;
   profiles: PreferenceProfile[];
   filterMode: 'hide' | 'dim';
+  autoSteer: boolean;
   lastSyncAt: string | null;
   offline: boolean;
 }
@@ -21,6 +22,7 @@ async function getStored(): Promise<StoredExtensionState> {
     'activeState',
     'profiles',
     'filterMode',
+    'autoSteer',
     'lastSyncAt',
     'offline',
   ]);
@@ -31,12 +33,16 @@ async function getStored(): Promise<StoredExtensionState> {
     activeState: (data.activeState as ActivePreference) || null,
     profiles: (data.profiles as PreferenceProfile[]) || [],
     filterMode: (data.filterMode as 'hide' | 'dim') || 'hide',
+    autoSteer: data.autoSteer === undefined ? true : Boolean(data.autoSteer),
     lastSyncAt: (data.lastSyncAt as string) || null,
     offline: Boolean(data.offline),
   };
 }
 
-async function broadcastToYouTube(state: StoredExtensionState): Promise<void> {
+async function broadcastToYouTube(
+  state: StoredExtensionState,
+  opts: { steerNow?: boolean } = {},
+): Promise<void> {
   const tabs = await chrome.tabs.query({ url: 'https://www.youtube.com/*' });
   for (const tab of tabs) {
     if (tab.id) {
@@ -46,7 +52,9 @@ async function broadcastToYouTube(state: StoredExtensionState): Promise<void> {
           activeProfile: state.activeProfile,
           activeState: state.activeState,
           filterMode: state.filterMode,
+          autoSteer: state.autoSteer,
           apiBase: state.apiBase,
+          steerNow: Boolean(opts.steerNow),
         })
         .catch(() => {});
     }
@@ -77,18 +85,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_BRIDGE_PUSH' && msg.payload) {
     getStored().then(async (prev) => {
       const p = msg.payload;
+      const prevId = prev.activeProfile?.profile_id ?? null;
+      const nextProfile: PreferenceProfile | null = p.activeProfile || prev.activeProfile;
+      const profileChanged = Boolean(nextProfile?.profile_id && nextProfile.profile_id !== prevId);
       const updated: StoredExtensionState = {
         ...prev,
         apiBase: p.apiBase || prev.apiBase,
         token: p.token || prev.token,
-        activeProfile: p.activeProfile || prev.activeProfile,
+        activeProfile: nextProfile,
         activeState: p.activeState || prev.activeState,
         profiles: Array.isArray(p.profiles) ? p.profiles : prev.profiles,
         lastSyncAt: p.syncedAt || new Date().toISOString(),
         offline: false,
       };
       await chrome.storage.local.set(updated);
-      await broadcastToYouTube(updated);
+      await broadcastToYouTube(updated, { steerNow: profileChanged && updated.autoSteer });
       sendResponse({ ok: true, state: updated });
     });
     return true;
@@ -113,6 +124,24 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  if (msg?.type === 'ALGO_SET_AUTO_STEER') {
+    const autoSteer = Boolean(msg.autoSteer);
+    chrome.storage.local.set({ autoSteer }).then(async () => {
+      const state = await getStored();
+      await broadcastToYouTube(state);
+      sendResponse({ ok: true, state });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_STEER_NOW') {
+    getStored().then(async (state) => {
+      await broadcastToYouTube(state, { steerNow: true });
+      sendResponse({ ok: true, state });
+    });
+    return true;
+  }
+
   if (msg?.type === 'ALGO_ACTIVATE_PROFILE' && msg.profileId) {
     getStored().then(async (state) => {
       const picked = state.profiles.find((p) => p.profile_id === msg.profileId);
@@ -126,7 +155,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           lastSyncAt: new Date().toISOString(),
         };
         await chrome.storage.local.set(nextState);
-        await broadcastToYouTube(nextState);
+        await broadcastToYouTube(nextState, { steerNow: nextState.autoSteer });
       }
 
       // Also notify any open ALGO tab to persist the switch server-side (same-origin)
