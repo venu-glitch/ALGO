@@ -9,6 +9,7 @@ await esbuild.build({
   entryPoints: [
     'src/background.ts',
     'src/youtube-content.ts',
+    'src/social-content.ts',
     'src/algo-bridge.ts',
     'src/popup.ts',
   ],

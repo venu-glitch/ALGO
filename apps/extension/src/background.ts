@@ -2,6 +2,29 @@ import type { ActivePreference, DiscoveryItem, PreferenceProfile } from '@algo/s
 
 const DEFAULT_API_BASE = 'https://algo--u6uudcs2.preview.devinapps.com';
 
+export interface PlatformToggleMap {
+  youtube: boolean;
+  instagram: boolean;
+  facebook: boolean;
+  tiktok: boolean;
+}
+
+const DEFAULT_PLATFORMS: PlatformToggleMap = {
+  youtube: true,
+  instagram: true,
+  facebook: true,
+  tiktok: true,
+};
+
+const SUPPORTED_PLATFORM_URLS = [
+  'https://www.youtube.com/*',
+  'https://www.instagram.com/*',
+  'https://instagram.com/*',
+  'https://www.facebook.com/*',
+  'https://web.facebook.com/*',
+  'https://www.tiktok.com/*',
+];
+
 export interface StoredExtensionState {
   apiBase: string;
   token: string | null;
@@ -12,6 +35,7 @@ export interface StoredExtensionState {
   filterMode: 'hide' | 'dim';
   autoSteer: boolean;
   strictDetox: boolean;
+  enabledPlatforms: PlatformToggleMap;
   lastSyncAt: string | null;
   offline: boolean;
 }
@@ -27,6 +51,7 @@ async function getStored(): Promise<StoredExtensionState> {
     'filterMode',
     'autoSteer',
     'strictDetox',
+    'enabledPlatforms',
     'lastSyncAt',
     'offline',
   ]);
@@ -40,6 +65,10 @@ async function getStored(): Promise<StoredExtensionState> {
     filterMode: (data.filterMode as 'hide' | 'dim') || 'hide',
     autoSteer: data.autoSteer === undefined ? true : Boolean(data.autoSteer),
     strictDetox: Boolean(data.strictDetox),
+    enabledPlatforms: {
+      ...DEFAULT_PLATFORMS,
+      ...((data.enabledPlatforms as Partial<PlatformToggleMap>) || {}),
+    },
     lastSyncAt: (data.lastSyncAt as string) || null,
     offline: Boolean(data.offline),
   };
@@ -72,8 +101,8 @@ async function focusOrOpenCleanYouTubeHome(
   return true;
 }
 
-async function broadcastToYouTube(state: StoredExtensionState): Promise<void> {
-  const tabs = await chrome.tabs.query({ url: 'https://www.youtube.com/*' });
+async function broadcastToPlatforms(state: StoredExtensionState): Promise<void> {
+  const tabs = await chrome.tabs.query({ url: SUPPORTED_PLATFORM_URLS });
   for (const tab of tabs) {
     if (tab.id) {
       chrome.tabs
@@ -85,6 +114,7 @@ async function broadcastToYouTube(state: StoredExtensionState): Promise<void> {
           filterMode: state.filterMode,
           autoSteer: state.autoSteer,
           strictDetox: state.strictDetox,
+          enabledPlatforms: state.enabledPlatforms,
           apiBase: state.apiBase,
         })
         .catch(() => {});
@@ -133,7 +163,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         offline: false,
       };
       await chrome.storage.local.set(updated);
-      await broadcastToYouTube(updated);
+      await broadcastToPlatforms(updated);
       if (msg.forceSteer) {
         await focusOrOpenCleanYouTubeHome({ openIfNone: true, forceHome: true });
       }
@@ -145,7 +175,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_SYNC_NOW') {
     pullFromOpenAlgoTabs().then(async (pulled) => {
       const state = await getStored();
-      await broadcastToYouTube(state);
+      await broadcastToPlatforms(state);
       sendResponse({ ok: pulled || Boolean(state.activeProfile), state });
     });
     return true;
@@ -155,7 +185,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const filterMode: 'hide' | 'dim' = msg.filterMode === 'dim' ? 'dim' : 'hide';
     chrome.storage.local.set({ filterMode }).then(async () => {
       const state = await getStored();
-      await broadcastToYouTube(state);
+      await broadcastToPlatforms(state);
       sendResponse({ ok: true, state });
     });
     return true;
@@ -165,7 +195,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const strictDetox = Boolean(msg.strictDetox);
     chrome.storage.local.set({ strictDetox }).then(async () => {
       const state = await getStored();
-      await broadcastToYouTube(state);
+      await broadcastToPlatforms(state);
       sendResponse({ ok: true, state });
     });
     return true;
@@ -175,7 +205,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const autoSteer = Boolean(msg.autoSteer);
     chrome.storage.local.set({ autoSteer }).then(async () => {
       const state = await getStored();
-      await broadcastToYouTube(state);
+      await broadcastToPlatforms(state);
+      sendResponse({ ok: true, state });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_SET_PLATFORM_ENABLED' && msg.platform) {
+    getStored().then(async (prev) => {
+      const platform = msg.platform as keyof PlatformToggleMap;
+      const enabledPlatforms: PlatformToggleMap = {
+        ...prev.enabledPlatforms,
+        [platform]: Boolean(msg.enabled),
+      };
+      await chrome.storage.local.set({ enabledPlatforms });
+      const state = await getStored();
+      await broadcastToPlatforms(state);
       sendResponse({ ok: true, state });
     });
     return true;
@@ -184,7 +229,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_STEER_NOW') {
     getStored().then(async (state) => {
       await focusOrOpenCleanYouTubeHome({ openIfNone: true, forceHome: true });
-      await broadcastToYouTube(state);
+      await broadcastToPlatforms(state);
       sendResponse({ ok: true });
     });
     return true;
@@ -209,7 +254,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               offline: false,
             };
             await chrome.storage.local.set(updated);
-            await broadcastToYouTube(updated);
+            await broadcastToPlatforms(updated);
             sendResponse({ ok: true, state: updated });
             return;
           }
@@ -222,7 +267,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
-  if (msg?.type === 'ALGO_YT_FEEDBACK' && msg.feedback) {
+  if (
+    (msg?.type === 'ALGO_YT_FEEDBACK' || msg?.type === 'ALGO_SOCIAL_FEEDBACK') &&
+    msg.feedback
+  ) {
     getOpenAlgoTabs().then(async (algoTabs) => {
       for (const tab of algoTabs) {
         if (!tab.id) continue;

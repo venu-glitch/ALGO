@@ -16,6 +16,7 @@ let discoveryItems: DiscoveryItem[] = [];
 let filterMode: 'hide' | 'dim' = 'hide';
 let autoSteer = true;
 let strictDetox = false;
+let youtubeEnabled = true;
 let apiBase = 'https://algo--u6uudcs2.preview.devinapps.com';
 let hiddenCount = 0;
 
@@ -29,7 +30,7 @@ function isYouTubeDarkMode(): boolean {
 
 function applyStrictDetoxStyles(): void {
   const existing = document.getElementById('algo-detox-style');
-  if (!strictDetox) {
+  if (!strictDetox || !youtubeEnabled) {
     existing?.remove();
     return;
   }
@@ -55,7 +56,9 @@ function applyStrictDetoxStyles(): void {
  */
 function renderNativeHomeFeed(): void {
   const isHome = window.location.pathname === '/' || window.location.pathname === '';
-  const shouldShowNativeFeed = Boolean(isHome && autoSteer && currentProfile && discoveryItems.length > 0);
+  const shouldShowNativeFeed = Boolean(
+    youtubeEnabled && isHome && autoSteer && currentProfile && discoveryItems.length > 0,
+  );
 
   let homeStyle = document.getElementById('algo-home-hide-style') as HTMLStyleElement | null;
   let container = document.getElementById('algo-native-home-feed') as HTMLDivElement | null;
@@ -364,7 +367,13 @@ function updateFloatingPill(): void {
 }
 
 function applyFilterToCard(card: HTMLElement): void {
-  if (!currentProfile) return;
+  if (!currentProfile || !youtubeEnabled) {
+    card.style.display = '';
+    card.style.opacity = '';
+    card.style.filter = '';
+    card.querySelector('.algo-filter-overlay')?.remove();
+    return;
+  }
   if (card.dataset.algoBypass === '1') return;
 
   const meta = extractCardMetadata(card);
@@ -441,6 +450,7 @@ chrome.storage.local
     'filterMode',
     'autoSteer',
     'strictDetox',
+    'enabledPlatforms',
     'apiBase',
   ])
   .then((data) => {
@@ -448,6 +458,8 @@ chrome.storage.local
     if (data.filterMode === 'dim' || data.filterMode === 'hide') filterMode = data.filterMode;
     autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
     strictDetox = Boolean(data.strictDetox);
+    const ep = data.enabledPlatforms as { youtube?: boolean } | undefined;
+    youtubeEnabled = ep?.youtube !== false;
     if (Array.isArray(data.discoveryItems)) {
       discoveryItems = data.discoveryItems as DiscoveryItem[];
     }
@@ -477,6 +489,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg.filterMode === 'dim' || msg.filterMode === 'hide') filterMode = msg.filterMode;
     if (typeof msg.autoSteer === 'boolean') autoSteer = msg.autoSteer;
     if (typeof msg.strictDetox === 'boolean') strictDetox = msg.strictDetox;
+    if (msg.enabledPlatforms && typeof msg.enabledPlatforms.youtube === 'boolean') {
+      youtubeEnabled = msg.enabledPlatforms.youtube;
+    }
     if (msg.apiBase) apiBase = msg.apiBase as string;
     scanPage();
     sendResponse({ ok: true, hiddenCount });

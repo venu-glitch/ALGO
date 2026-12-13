@@ -13,12 +13,20 @@ async function render() {
     'filterMode',
     'autoSteer',
     'strictDetox',
+    'enabledPlatforms',
   ]);
 
   const apiBase = (data.apiBase as string) || DEFAULT_API_BASE;
   const filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
   const autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
   const strictDetox = Boolean(data.strictDetox);
+  const enabledPlatforms = {
+    youtube: true,
+    instagram: true,
+    facebook: true,
+    tiktok: true,
+    ...((data.enabledPlatforms as Record<string, boolean>) || {}),
+  };
   const activeProfile = data.activeProfile as PreferenceProfile | null;
   const activeState = data.activeState as ActivePreference | null;
   const profiles = (data.profiles as PreferenceProfile[]) || [];
@@ -75,7 +83,16 @@ async function render() {
       <button id="autoSteerBtn" class="${autoSteer ? 'btn-primary' : 'btn-ghost'}">Auto-Steer: ${autoSteer ? 'ON' : 'OFF'}</button>
       <button id="detoxBtn" class="${strictDetox ? 'btn-primary' : 'btn-ghost'}">Detox: ${strictDetox ? 'ON' : 'OFF'}</button>
     </div>
-    <div class="row">
+    <div style="margin-top:8px;">
+      <div class="muted" style="margin-bottom:4px;">Active Platforms (click to toggle)</div>
+      <div class="row">
+        <button id="platYoutube" class="${enabledPlatforms.youtube ? 'btn-primary' : 'btn-ghost'}" style="padding:5px 4px;font-size:11px;">YT ${enabledPlatforms.youtube ? 'ON' : 'OFF'}</button>
+        <button id="platInstagram" class="${enabledPlatforms.instagram ? 'btn-primary' : 'btn-ghost'}" style="padding:5px 4px;font-size:11px;">IG ${enabledPlatforms.instagram ? 'ON' : 'OFF'}</button>
+        <button id="platFacebook" class="${enabledPlatforms.facebook ? 'btn-primary' : 'btn-ghost'}" style="padding:5px 4px;font-size:11px;">FB ${enabledPlatforms.facebook ? 'ON' : 'OFF'}</button>
+        <button id="platTiktok" class="${enabledPlatforms.tiktok ? 'btn-primary' : 'btn-ghost'}" style="padding:5px 4px;font-size:11px;">TT ${enabledPlatforms.tiktok ? 'ON' : 'OFF'}</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:8px;">
       <button id="resetYtBtn" class="btn-ghost">Reset YT History &nearr;</button>
       <button id="openDashBtn" class="btn-ghost">Open ALGO &nearr;</button>
     </div>
@@ -113,6 +130,18 @@ async function render() {
       render(),
     );
   });
+  const bindPlatform = (id: string, key: 'youtube' | 'instagram' | 'facebook' | 'tiktok') => {
+    document.getElementById(id)?.addEventListener('click', () => {
+      chrome.runtime.sendMessage(
+        { type: 'ALGO_SET_PLATFORM_ENABLED', platform: key, enabled: !enabledPlatforms[key] },
+        () => render(),
+      );
+    });
+  };
+  bindPlatform('platYoutube', 'youtube');
+  bindPlatform('platInstagram', 'instagram');
+  bindPlatform('platFacebook', 'facebook');
+  bindPlatform('platTiktok', 'tiktok');
   document.getElementById('resetYtBtn')?.addEventListener('click', () => {
     chrome.tabs.create({ url: 'https://myactivity.google.com/product/youtube' });
   });
