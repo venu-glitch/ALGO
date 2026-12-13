@@ -102,6 +102,10 @@ export function App() {
   const [strictDetox, setStrictDetox] = useState<boolean>(
     () => localStorage.getItem('algo_strict_detox') === '1',
   );
+  const [exploreRatio, setExploreRatio] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('algo_explore_ratio'));
+    return Number.isFinite(saved) && saved >= 0 && saved <= 0.5 ? saved : 0.2;
+  });
   const [confirmFactoryReset, setConfirmFactoryReset] = useState(false);
   const [profiles, setProfiles] = useState<PreferenceProfile[]>([]);
   const [activeState, setActiveState] = useState<ActivePreference | null>(null);
@@ -110,6 +114,8 @@ export function App() {
   const [discovery, setDiscovery] = useState<{
     profile_name: string;
     query_used?: string;
+    ranking_engine?: string;
+    explore_ratio?: number;
     source?: string;
     weights_used: Record<string, number>;
     slot_allocation: Record<string, number>;
@@ -152,14 +158,15 @@ export function App() {
     return () => clearInterval(id);
   }, []);
 
-  const refreshAll = async (opts: { forceSteer?: boolean } = {}) => {
+  const refreshAll = async (opts: { forceSteer?: boolean; exploreOverride?: number } = {}) => {
     if (!token) return;
+    const activeExplore = opts.exploreOverride ?? exploreRatio;
     try {
       const [profs, act, plat, feed] = await Promise.all([
         api.listProfiles(),
         api.getActivePreference(),
         api.getPlatformStatus(),
-        api.getDiscoveryFeed(12),
+        api.getDiscoveryFeed(12, activeExplore),
       ]);
       setProfiles(profs);
       setActiveState(act.active_state);
@@ -500,6 +507,25 @@ export function App() {
     showToast(`Synced "${activeProfile.name}" to YouTube!`);
   };
 
+  const handlePlayVideo = (item: DiscoveryItem) => {
+    setPlayingVideo(item);
+    api
+      .submitFeedback({
+        content_key: item.video_id,
+        title: item.title,
+        creator: item.channel,
+        reported_labels: [item.category, item.subcategory],
+        action: 'watched',
+      })
+      .catch(() => {});
+  };
+
+  const handleExploreChange = async (nextRatio: number) => {
+    setExploreRatio(nextRatio);
+    localStorage.setItem('algo_explore_ratio', String(nextRatio));
+    await refreshAll({ exploreOverride: nextRatio });
+  };
+
   const handleToggleStrictDetox = async () => {
     const next = !strictDetox;
     setStrictDetox(next);
@@ -758,28 +784,56 @@ export function App() {
         {/* TAB 1: ALGO DISCOVERY FEED */}
         {tab === 'discovery' && discovery && (
           <div className="space-y-5">
-            <div className="rounded-xl bg-white border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 className="font-bold text-slate-900 flex items-center gap-2">
-                  ALGO Discovery Feed — {discovery.profile_name}
-                  <StatusBadge status="filtering_active" />
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {discovery.source === 'youtube_api' || discovery.source === 'youtube_live'
-                    ? `Live YouTube feed (${discovery.query_used || discovery.profile_name}). `
-                    : 'ALGO Discovery feed. '}
-                  <strong>{discovery.filtered_out_count ?? 0}</strong> blocked videos removed by your active rules.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {Object.entries(discovery.weights_used).map(([k, v]) => (
-                  <span
-                    key={k}
-                    className="rounded-lg bg-blue-50 border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-800"
-                  >
-                    {k.replace(/_/g, ' ')}: {v}%
-                  </span>
-                ))}
+            {/* Futuristic Neural Ranking Cockpit */}
+            <div className="rounded-2xl bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 text-white p-5 shadow-lg border border-slate-800 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-indigo-500/20 border border-indigo-400/40 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-indigo-200">
+                      <Sparkles className="w-3 h-3" /> Hybrid + MMR + UCB1 Bandit
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+                      Live Neural Ranking
+                    </span>
+                  </div>
+                  <h2 className="font-extrabold text-lg mt-2">
+                    ALGO Discovery Feed &mdash; {discovery.profile_name}
+                  </h2>
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    {discovery.source === 'youtube_api' || discovery.source === 'youtube_live'
+                      ? `Live YouTube stream (${discovery.query_used || discovery.profile_name}) • `
+                      : 'ALGO Discovery stream • '}
+                    <strong>{discovery.filtered_out_count ?? 0}</strong> blocked removed &bull;{' '}
+                    <strong>{new Set(discovery.items.map((i) => i.channel)).size}/{discovery.items.length}</strong>{' '}
+                    unique creators (MMR anti-repeat)
+                  </p>
+                </div>
+
+                {/* Live Match vs. Discovery Slider */}
+                <div className="min-w-[240px] rounded-xl bg-white/5 border border-white/10 p-3 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px] font-semibold">
+                    <span className="text-sky-300">
+                      {Math.round((1 - exploreRatio) * 100)}% Core Match
+                    </span>
+                    <span className="text-fuchsia-300">
+                      {Math.round(exploreRatio * 100)}% Discovery
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={50}
+                    step={5}
+                    value={Math.round(exploreRatio * 100)}
+                    onChange={(e) => handleExploreChange(Number(e.target.value) / 100)}
+                    className="w-full accent-indigo-400 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-400">
+                    <span>Laser Focused</span>
+                    <span>80/20 Balanced</span>
+                    <span>Max Discovery</span>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -790,7 +844,7 @@ export function App() {
                   className="rounded-xl bg-white border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition flex flex-col"
                 >
                   <div
-                    onClick={() => setPlayingVideo(item)}
+                    onClick={() => handlePlayVideo(item)}
                     className="relative aspect-video bg-slate-900 cursor-pointer group"
                   >
                     <img
@@ -798,6 +852,19 @@ export function App() {
                       alt={item.title}
                       className="w-full h-full object-cover group-hover:opacity-85 transition"
                     />
+                    {item.ranking && (
+                      <span
+                        className={`absolute top-2 left-2 rounded-full px-2.5 py-0.5 text-[11px] font-bold shadow ${
+                          item.ranking.bucket === 'explore'
+                            ? 'bg-fuchsia-600/95 text-white'
+                            : 'bg-emerald-600/95 text-white'
+                        }`}
+                      >
+                        {item.ranking.bucket === 'explore'
+                          ? `Discovery • ${item.ranking.final_score}%`
+                          : `${item.ranking.final_score}% Match`}
+                      </span>
+                    )}
                     <div className="absolute inset-0 flex items-center justify-center">
                       <div className="w-12 h-12 rounded-full bg-slate-950/80 text-white flex items-center justify-center group-hover:scale-110 transition">
                         <Play className="w-5 h-5 fill-current ml-0.5" />
@@ -819,13 +886,27 @@ export function App() {
                       </div>
                       <h3 className="font-bold text-sm text-slate-900 line-clamp-2">{item.title}</h3>
                       <p className="text-xs text-slate-500 mt-1">{item.channel}</p>
-                      <p className="text-[11px] text-slate-500 mt-2 bg-slate-50 p-2 rounded border border-slate-100">
-                        {item.evaluation.matched_rule.explanation}
-                      </p>
+                      {item.ranking ? (
+                        <div className="mt-2 bg-slate-50 p-2.5 rounded-lg border border-slate-100 space-y-1.5">
+                          <div className="text-[11px] font-semibold text-slate-700">
+                            Why: {item.ranking.reasons.join(' • ')}
+                          </div>
+                          <div className="grid grid-cols-4 gap-1 text-[10px] font-mono text-slate-500">
+                            <span>INT {item.ranking.intent_score}</span>
+                            <span>AFF {item.ranking.affinity_score}</span>
+                            <span>FRS {item.ranking.freshness_score}</span>
+                            <span>UCB +{item.ranking.exploration_bonus}</span>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-500 mt-2 bg-slate-50 p-2 rounded border border-slate-100">
+                          {item.evaluation.matched_rule.explanation}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
                       <button
-                        onClick={() => setPlayingVideo(item)}
+                        onClick={() => handlePlayVideo(item)}
                         className="text-blue-600 font-semibold hover:underline cursor-pointer"
                       >
                         Watch

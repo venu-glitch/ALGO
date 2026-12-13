@@ -135,6 +135,24 @@ export interface EvaluationResult {
   recommended_action: 'show' | 'hide' | 'dim' | 'highlight' | 'none';
 }
 
+export interface RankingBreakdown {
+  final_score: number;
+  intent_score: number;
+  affinity_score: number;
+  freshness_score: number;
+  exploration_bonus: number;
+  diversity_penalty: number;
+  bucket: 'exploit' | 'explore';
+  reasons: string[];
+}
+
+export interface BanditStat {
+  impressions: number;
+  positive: number;
+  negative: number;
+  last_interacted_at: string;
+}
+
 export interface DiscoveryItem {
   video_id: string;
   title: string;
@@ -150,6 +168,7 @@ export interface DiscoveryItem {
   published_at: string;
   source: 'youtube_api' | 'youtube_live' | 'curated_catalog';
   evaluation: EvaluationResult;
+  ranking?: RankingBreakdown;
 }
 
 export interface ActivationResponse {
@@ -177,7 +196,7 @@ export interface ClassificationFeedback {
   content_key: string;
   title: string;
   reported_labels: string[];
-  action: 'misclassified' | 'hide_similar' | 'allow_similar';
+  action: 'misclassified' | 'hide_similar' | 'allow_similar' | 'watched';
   notes?: string;
   created_at: string;
 }

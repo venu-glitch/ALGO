@@ -25,6 +25,7 @@ import {
   allocateWeightedSlots,
   evaluateContent,
   normalizeWeights,
+  rankDiscoveryFeed,
 } from '@algo/preferences';
 import {
   activatePreferenceSchema,
@@ -558,6 +559,9 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
     const beforeFeedback = this.storage.db.feedback.length;
     this.storage.db.feedback = this.storage.db.feedback.filter((f) => f.user_id !== userId);
     const clearedFeedback = beforeFeedback - this.storage.db.feedback.length;
+    if (this.storage.db.banditStats) {
+      delete this.storage.db.banditStats[userId];
+    }
 
     if (active) {
       active.version += 1;
@@ -592,6 +596,9 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
       (e) => e.user_id !== userId,
     );
     delete this.storage.db.activePreferences[userId];
+    if (this.storage.db.banditStats) {
+      delete this.storage.db.banditStats[userId];
+    }
 
     this.seedStarterProfiles(userId);
     const active = this.storage.db.activePreferences[userId];
@@ -696,13 +703,16 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * ALGO Discovery Feed (Stage 1 + FR-04A):
-   * Fetches live YouTube videos by Genre x Language x Place (YouTube Data API v3 or live YouTube fallback),
-   * falling back to CURATED_YOUTUBE_CATALOG offline or in test mode, then filters via the 7-rank engine.
+   * ALGO Discovery Feed (Hybrid Ranking + MMR Diversity + Explore/Exploit Bandits):
+   * Fetches live YouTube videos by Genre x Language x Place, filters via the 7-rank engine,
+   * and reranks with Hybrid multi-signal scoring, MMR channel/topic diversity, and UCB1 exploration.
    */
-  async getDiscoveryFeed(userId: string, limit = 12) {
+  async getDiscoveryFeed(userId: string, limit = 12, exploreRatio = 0.2) {
     const { active_profile } = this.getActivePreference(userId);
     const safeLimit = Math.max(4, Math.min(24, limit));
+    const safeExplore = Number.isFinite(exploreRatio)
+      ? Math.max(0, Math.min(0.5, exploreRatio))
+      : 0.2;
     const weights =
       Object.keys(active_profile.weights).length > 0
         ? normalizeWeights(active_profile.weights)
@@ -718,7 +728,7 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
     const slotAllocation = allocateWeightedSlots(weights, safeLimit);
 
     // Stage 1: Fetch live YouTube results tailored by Genre x Language x Place
-    const live = await this.youtubeDiscovery.fetchLiveVideos(active_profile, safeLimit + 6);
+    const live = await this.youtubeDiscovery.fetchLiveVideos(active_profile, safeLimit + 10);
     const candidates = live && live.entries.length > 0 ? live.entries : CURATED_YOUTUBE_CATALOG;
     const feedSource = live && live.entries.length > 0 ? live.source : ('curated_catalog' as const);
 
@@ -751,41 +761,51 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
 
     const allowed = evaluated.filter((item) => item.evaluation.decision !== 'filter');
 
-    // Fill slots according to weighted proportions
-    const picked: DiscoveryItem[] = [];
-    const usedIds = new Set<string>();
-
-    for (const [bucket, count] of Object.entries(slotAllocation)) {
-      const matches = allowed.filter(
-        (item) =>
-          !usedIds.has(item.video_id) &&
-          (item.subcategory === bucket || item.category === bucket),
-      );
-      for (const m of matches.slice(0, count)) {
-        picked.push(m);
-        usedIds.add(m.video_id);
-      }
+    // Hybrid + MMR Diversity + Explore/Exploit Bandit Reranking
+    if (!this.storage.db.banditStats) {
+      this.storage.db.banditStats = {};
     }
+    const userBandit = this.storage.db.banditStats[userId] || {};
+    const totalInteractions = Object.values(userBandit).reduce(
+      (sum, s) => sum + s.impressions + s.positive + s.negative,
+      0,
+    );
 
-    // Backfill remaining slots with highest-scoring allowed items
-    const remaining = allowed
-      .filter((item) => !usedIds.has(item.video_id))
-      .sort((a, b) => b.evaluation.score - a.evaluation.score);
+    const ranked = rankDiscoveryFeed(allowed, active_profile, {
+      exploreRatio: safeExplore,
+      limit: safeLimit,
+      creatorBanditStats: userBandit,
+      totalInteractions,
+    });
 
-    for (const item of remaining) {
-      if (picked.length >= safeLimit) break;
-      picked.push(item);
-      usedIds.add(item.video_id);
+    // Record lightweight impressions so UCB1 exploration naturally rotates fresh creators
+    const now = new Date().toISOString();
+    if (!this.storage.db.banditStats[userId]) {
+      this.storage.db.banditStats[userId] = {};
+    }
+    for (const item of ranked) {
+      const key = item.channel.trim().toLowerCase();
+      if (!key) continue;
+      const cur = this.storage.db.banditStats[userId][key] || {
+        impressions: 0,
+        positive: 0,
+        negative: 0,
+        last_interacted_at: now,
+      };
+      cur.impressions += 1;
+      this.storage.db.banditStats[userId][key] = cur;
     }
 
     return {
       profile_name: active_profile.name,
       query_used: live?.query,
+      ranking_engine: 'hybrid_mmr_bandit',
+      explore_ratio: safeExplore,
       weights_used: weights,
       slot_allocation: slotAllocation,
       source: feedSource,
       filtered_out_count: evaluated.length - allowed.length,
-      items: picked,
+      items: ranked,
     };
   }
 
@@ -833,6 +853,27 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
       created_at: new Date().toISOString(),
     };
     this.storage.db.feedback.push(fb);
+
+    // Update creator bandit stats from every watch, +More, or Never Show signal
+    if (parsed.data.creator) {
+      const creatorKey = parsed.data.creator.trim().toLowerCase();
+      if (creatorKey) {
+        if (!this.storage.db.banditStats) this.storage.db.banditStats = {};
+        if (!this.storage.db.banditStats[userId]) this.storage.db.banditStats[userId] = {};
+        const stat = this.storage.db.banditStats[userId][creatorKey] || {
+          impressions: 0,
+          positive: 0,
+          negative: 0,
+          last_interacted_at: fb.created_at,
+        };
+        if (parsed.data.action === 'watched') stat.positive += 1;
+        if (parsed.data.action === 'allow_similar') stat.positive += 3;
+        if (parsed.data.action === 'hide_similar') stat.negative += 3;
+        if (parsed.data.action === 'misclassified') stat.negative += 1;
+        stat.last_interacted_at = fb.created_at;
+        this.storage.db.banditStats[userId][creatorKey] = stat;
+      }
+    }
 
     // Stage 2: 1-click taste learning directly updates the active profile
     let profileUpdated = false;

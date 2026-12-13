@@ -128,16 +128,21 @@ export class AlgoApiClient {
     return this.request('/v1/preferences/factory-reset', { method: 'POST' });
   }
 
-  getDiscoveryFeed(limit = 16): Promise<{
+  getDiscoveryFeed(
+    limit = 16,
+    explore = 0.2,
+  ): Promise<{
     profile_name: string;
     query_used?: string;
+    ranking_engine?: string;
+    explore_ratio?: number;
     weights_used: Record<string, number>;
     slot_allocation: Record<string, number>;
     source: 'youtube_api' | 'youtube_live' | 'curated_catalog';
     filtered_out_count?: number;
     items: DiscoveryItem[];
   }> {
-    return this.request(`/v1/discovery/feed?limit=${limit}`);
+    return this.request(`/v1/discovery/feed?limit=${limit}&explore=${explore}`);
   }
 
   getPlatforms(): Promise<PlatformAdapterInfo[]> {
@@ -172,7 +177,7 @@ export class AlgoApiClient {
     title: string;
     creator?: string;
     reported_labels: string[];
-    action: 'misclassified' | 'hide_similar' | 'allow_similar';
+    action: 'misclassified' | 'hide_similar' | 'allow_similar' | 'watched';
     notes?: string;
   }): Promise<{ saved: boolean; feedback_id: string; profile_updated?: boolean }> {
     return this.request('/v1/content/feedback', { method: 'POST', body: JSON.stringify(body) });

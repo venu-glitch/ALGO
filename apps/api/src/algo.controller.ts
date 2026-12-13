@@ -142,8 +142,16 @@ export class AlgoController {
 
   @UseGuards(JwtAuthGuard)
   @Get('discovery/feed')
-  getDiscovery(@CurrentUserId() userId: string, @Query('limit') limit?: string) {
-    return this.algo.getDiscoveryFeed(userId, limit ? Number(limit) : 12);
+  getDiscovery(
+    @CurrentUserId() userId: string,
+    @Query('limit') limit?: string,
+    @Query('explore') explore?: string,
+  ) {
+    return this.algo.getDiscoveryFeed(
+      userId,
+      limit ? Number(limit) : 12,
+      explore !== undefined ? Number(explore) : 0.2,
+    );
   }
 
   @UseGuards(JwtAuthGuard)

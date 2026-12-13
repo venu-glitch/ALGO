@@ -6,6 +6,7 @@ import type {
   ActivationEvent,
   ActivationResponse,
   ActivePreference,
+  BanditStat,
   ClassificationFeedback,
   PreferenceProfile,
   User,
@@ -23,6 +24,7 @@ export interface DatabaseState {
   idempotencyCache: Record<string, ActivationResponse>;
   feedback: ClassificationFeedback[];
   extensionHeartbeats: Record<string, string>;
+  banditStats: Record<string, Record<string, BanditStat>>;
 }
 
 const EMPTY_STATE: DatabaseState = {
@@ -33,6 +35,7 @@ const EMPTY_STATE: DatabaseState = {
   idempotencyCache: {},
   feedback: [],
   extensionHeartbeats: {},
+  banditStats: {},
 };
 
 @Injectable()
