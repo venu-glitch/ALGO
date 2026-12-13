@@ -10,6 +10,7 @@
     "test": "pnpm -r test",
     "dev:api": "pnpm --filter @algo/api dev",
     "dev:web": "pnpm --filter @algo/web dev",
+    "start:prod": "pnpm --filter @algo/api start",
     "build:extension": "pnpm --filter @algo/extension build"
   },
   "devDependencies": {

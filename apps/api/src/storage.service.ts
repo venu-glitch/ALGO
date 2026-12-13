@@ -42,7 +42,10 @@ export class StorageService implements OnModuleInit {
 
   constructor() {
     this.isMemoryOnly = process.env.ALGO_TEST_MODE === '1';
-    this.dataFile = path.resolve(process.cwd(), 'data', 'algo-db.json');
+    const dataDir = process.env.ALGO_DATA_DIR
+      ? path.resolve(process.env.ALGO_DATA_DIR)
+      : path.resolve(process.cwd(), 'data');
+    this.dataFile = path.join(dataDir, 'algo-db.json');
   }
 
   onModuleInit(): void {
