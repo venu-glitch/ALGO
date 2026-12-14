@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "echo 'extension logic shares @algo/preferences unit tests'"
+    "test": "vitest run"
   },
   "dependencies": {
     "@algo/preferences": "workspace:*",

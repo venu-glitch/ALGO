@@ -2,30 +2,220 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>ALGO Extension</title>
+  <title>ALGO — Your Feed. Your Rules.</title>
+  <link rel="stylesheet" href="algo-theme.css" />
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; width: 320px; margin: 0; padding: 14px; background: #f8fafc; color: #0f172a; }
-    .hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-    .brand { font-weight: 800; font-size: 15px; }
-    .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #dcfce7; color: #166534; font-weight: 600; }
-    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-bottom: 10px; font-size: 12px; }
-    input, select { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px 8px; font-size: 11px; margin-top: 4px; background: #fff; color: #0f172a; }
-    button { width: 100%; border: 0; border-radius: 6px; padding: 8px 10px; font-weight: 600; font-size: 12px; cursor: pointer; margin-top: 6px; }
-    .btn-primary { background: #2563eb; color: #fff; }
-    .btn-ghost { background: #e2e8f0; color: #0f172a; }
-    .prof-btn { text-align: left; background: #f1f5f9; color: #0f172a; }
-    .prof-btn.active { background: #2563eb; color: #fff; }
-    .row { display: flex; gap: 6px; margin-top: 6px; }
-    .row button { margin-top: 0; flex: 1; }
-    .muted { color: #64748b; font-size: 11px; }
+    body {
+      width: 380px;
+      min-height: 540px;
+      max-height: 600px;
+      display: flex;
+      flex-direction: column;
+      background: var(--algo-white);
+      overflow: hidden;
+    }
+
+    .popup-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 10px 16px;
+      border-bottom: 1px solid var(--algo-divider);
+      background: var(--algo-white);
+      flex-shrink: 0;
+    }
+
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--algo-orange);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--algo-white);
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--algo-text);
+    }
+
+    .popup-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .popup-footer {
+      padding: 10px 16px 14px 16px;
+      border-top: 1px solid var(--algo-divider);
+      background: var(--algo-white);
+      flex-shrink: 0;
+    }
+
+    .profile-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+    }
+
+    .profile-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 12px;
+      background: var(--algo-orange-soft);
+      color: var(--algo-orange);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 7px;
+    }
+
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--algo-text);
+    }
+
+    .section-helper {
+      font-size: 11px;
+      color: var(--algo-muted);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .platform-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 11px;
+      background: var(--algo-white);
+      border: 1px solid var(--algo-divider);
+      border-radius: 12px;
+    }
+
+    .platform-row + .platform-row {
+      margin-top: 6px;
+    }
+
+    .progress-track {
+      height: 5px;
+      background: var(--algo-beige);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--algo-orange);
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+
+    .drawer {
+      background: var(--algo-beige-soft);
+      border: 1px solid var(--algo-divider);
+      border-radius: 14px;
+      padding: 10px;
+      margin-bottom: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .profile-option {
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--algo-divider);
+      background: var(--algo-white);
+      color: var(--algo-text);
+      font-size: 12px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+    }
+
+    .profile-option.active {
+      border-color: var(--algo-orange);
+      background: var(--algo-orange-soft);
+      color: var(--algo-orange);
+    }
+
+    .add-popover {
+      margin-top: 8px;
+      padding: 8px;
+      background: var(--algo-white);
+      border: 1px solid var(--algo-divider);
+      border-radius: 12px;
+    }
   </style>
 </head>
 <body>
-  <div class="hdr">
-    <span class="brand">ALGO</span>
-    <span id="statusBadge" class="badge">Ready</span>
-  </div>
-  <div id="content" class="card">Loading ALGO state...</div>
+  <header class="popup-header">
+    <div class="brand-wrap">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <circle cx="9" cy="7" r="2.5" fill="currentColor"></circle>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+          <circle cx="15" cy="17" r="2.5" fill="currentColor"></circle>
+        </svg>
+      </span>
+      <span class="brand-name">ALGO</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button id="refreshBtn" class="algo-icon-btn" title="Refresh live feed" aria-label="Refresh live feed">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="23 4 23 10 17 10"></polyline>
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+        </svg>
+      </button>
+      <button id="settingsBtn" class="algo-icon-btn" title="Open ALGO Management" aria-label="Open ALGO Management">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="popupBody" class="popup-body">
+    <div class="algo-card" style="text-align:center;padding:24px;">
+      <div class="algo-muted">Loading ALGO preferences...</div>
+    </div>
+  </main>
+
+  <footer id="popupFooter" class="popup-footer"></footer>
+
   <script src="popup.js"></script>
 </body>
 </html>

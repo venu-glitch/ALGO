@@ -441,19 +441,19 @@ function updateFloatingPill(): void {
       'bottom:16px',
       'right:16px',
       'z-index:99999',
-      'background:rgba(15,23,42,0.94)',
-      'color:#f8fafc',
-      'padding:8px 13px',
+      'background:#F7F2EC',
+      'color:#171717',
+      'padding:8px 14px',
       'border-radius:999px',
       'font-size:12px',
       'font-weight:600',
       'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
-      'box-shadow:0 8px 24px rgba(15,23,42,0.35)',
+      'box-shadow:0 8px 24px rgba(23,23,23,0.16)',
       'display:flex',
       'align-items:center',
       'gap:8px',
       'cursor:pointer',
-      'border:1px solid rgba(56,189,248,0.4)',
+      'border:1px solid #E9E4DE',
     ].join(';');
     pill.title = 'Click to open ALGO Control Center';
     pill.onclick = () => window.open(apiBase, '_blank');
@@ -461,15 +461,15 @@ function updateFloatingPill(): void {
   }
 
   const detoxBadge = strictDetox
-    ? '<span style="background:#ef4444;color:#fff;padding:1px 6px;border-radius:999px;font-size:10px;">DETOX</span>'
+    ? '<span style="background:#FFF0E4;color:#FF7417;padding:1px 6px;border-radius:999px;font-size:10px;border:1px solid rgba(255,116,23,0.3);">DETOX</span>'
     : '';
   const verb = filterMode === 'hide' ? 'hidden' : 'dimmed';
   pill.innerHTML = `
-    <span style="width:8px;height:8px;border-radius:50%;background:#38bdf8;display:inline-block;"></span>
-    <span>ALGO &bull; ${PLATFORM_LABEL[PLATFORM]}</span>
-    <span style="color:#94a3b8;">${currentProfile.name}</span>
+    <span style="width:8px;height:8px;border-radius:50%;background:#FF7417;display:inline-block;"></span>
+    <span>ALGO &middot; ${PLATFORM_LABEL[PLATFORM]}</span>
+    <span style="color:#77716B;">${currentProfile.name}</span>
     ${detoxBadge}
-    <span style="color:#38bdf8;">${hiddenCount} ${verb}</span>
+    <span style="color:#FF7417;">${hiddenCount} ${verb}</span>
   `;
 }
 
@@ -496,7 +496,7 @@ function scheduleScan(): void {
   }, 180);
 }
 
-chrome.runtime.onMessage.addListener((msg) => {
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_PROFILE_UPDATED') {
     currentProfile = msg.activeProfile || null;
     currentState = msg.activeState || null;
@@ -512,6 +512,10 @@ chrome.runtime.onMessage.addListener((msg) => {
       delete el.dataset.algoRevealed;
     });
     scanAllCards();
+    sendResponse({ ok: true, hiddenCount });
+  }
+  if (msg?.type === 'ALGO_GET_PAGE_STATS') {
+    sendResponse({ hiddenCount });
   }
 });
 

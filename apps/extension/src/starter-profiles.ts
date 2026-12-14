@@ -27,6 +27,52 @@ export const PLACE_OPTIONS = [
   'Japan',
 ];
 
+export const NETFLIX_GENRE_PRESETS = [
+  'Comedy',
+  'Drama',
+  'Rom-Coms',
+  'Sitcoms',
+  'Thrillers',
+  'Sci-Fi',
+  'Documentaries',
+  'Stand-up',
+  'Movies',
+  'Music',
+  'Travel',
+  'Tech',
+  'Sports',
+  'Learning',
+];
+
+export const AVOID_TOPIC_PRESETS = [
+  'Politics',
+  'Breaking News',
+  'Clickbait',
+  'Gossip',
+  'Violence',
+  'Celebrity',
+  'Misinformation',
+  'Rage Bait',
+];
+
+export interface TemporaryTimerState {
+  active: boolean;
+  paused: boolean;
+  modeName: string;
+  profileId: string;
+  previousProfileId: string;
+  durationMin: number;
+  remainingMs: number;
+  endsAt: number | null;
+}
+
+export interface ActivityEntry {
+  id: string;
+  timestamp: string;
+  type: 'profile_switch' | 'rule_update' | 'temp_mode' | 'sync' | 'feedback';
+  summary: string;
+}
+
 export function buildStandaloneStarterProfiles(): PreferenceProfile[] {
   const now = new Date().toISOString();
   return [
@@ -34,11 +80,11 @@ export function buildStandaloneStarterProfiles(): PreferenceProfile[] {
       profile_id: 'standalone_comedy',
       user_id: 'standalone',
       name: 'Comedy',
-      description: 'Pure stand-up comedy, sketches, and satire — tailored by your language & place.',
+      description: 'Pure stand-up comedy, sketches, and satire — tailored by your language & region.',
       is_template: true,
       include_rules: {
         categories: ['entertainment'],
-        subcategories: ['comedy', 'political_satire'],
+        subcategories: ['comedy', 'standup'],
         keywords: ['standup', 'comedy', 'sketch'],
         creators: [],
       },
@@ -59,11 +105,11 @@ export function buildStandaloneStarterProfiles(): PreferenceProfile[] {
       profile_id: 'standalone_drama',
       user_id: 'standalone',
       name: 'Drama',
-      description: 'Gripping drama, short films, and web series — filtered by language & place.',
+      description: 'Gripping drama, short films, and web series — filtered by language & region.',
       is_template: true,
       include_rules: {
         categories: ['entertainment', 'emotional'],
-        subcategories: ['drama'],
+        subcategories: ['drama', 'movies'],
         keywords: ['drama', 'short film', 'web series'],
         creators: [],
       },
@@ -84,7 +130,7 @@ export function buildStandaloneStarterProfiles(): PreferenceProfile[] {
       profile_id: 'standalone_romcoms',
       user_id: 'standalone',
       name: 'Rom-Coms',
-      description: 'Feel-good romantic comedies and light-hearted love stories by language & place.',
+      description: 'Feel-good romantic comedies and light-hearted love stories by language & region.',
       is_template: true,
       include_rules: {
         categories: ['entertainment'],
@@ -109,7 +155,7 @@ export function buildStandaloneStarterProfiles(): PreferenceProfile[] {
       profile_id: 'standalone_sitcoms',
       user_id: 'standalone',
       name: 'Sitcoms',
-      description: 'Classic & modern sitcoms, comedy episodes, and office humor by language & place.',
+      description: 'Classic & modern sitcoms, comedy episodes, and office humor by language & region.',
       is_template: true,
       include_rules: {
         categories: ['entertainment'],
@@ -126,6 +172,31 @@ export function buildStandaloneStarterProfiles(): PreferenceProfile[] {
       weights: { sitcoms: 100 },
       languages: ['English'],
       geography: ['USA'],
+      default_duration_min: null,
+      created_at: now,
+      updated_at: now,
+    },
+    {
+      profile_id: 'standalone_learning',
+      user_id: 'standalone',
+      name: 'Learning',
+      description: 'Deep-dive documentaries, tech talks, and science explainers without distractions.',
+      is_template: true,
+      include_rules: {
+        categories: ['education', 'technology'],
+        subcategories: ['documentaries', 'tech'],
+        keywords: ['documentary', 'tutorial', 'deep dive'],
+        creators: [],
+      },
+      exclude_rules: {
+        categories: ['politics', 'news'],
+        subcategories: ['political_news', 'celebrity'],
+        keywords: ['clickbait', 'gossip', 'drama'],
+        creators: [],
+      },
+      weights: { education: 60, technology: 40 },
+      languages: ['English'],
+      geography: ['Global'],
       default_duration_min: null,
       created_at: now,
       updated_at: now,

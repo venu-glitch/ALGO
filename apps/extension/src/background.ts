@@ -1,10 +1,14 @@
-import type { ActivePreference, DiscoveryItem, PreferenceProfile } from '@algo/shared';
+import type { ActivePreference, BanditStat, DiscoveryItem, PreferenceProfile } from '@algo/shared';
 import {
   buildStandaloneActiveState,
   buildStandaloneStarterProfiles,
+  type ActivityEntry,
+  type TemporaryTimerState,
 } from './starter-profiles';
+import { fetchAndRankLiveYouTubeFeed } from './youtube-live-fetcher';
 
 const DEFAULT_API_BASE = 'https://algo--u6uudcs2.preview.devinapps.com';
+const TEMP_ALARM_NAME = 'algo_temp_mode_end';
 
 export interface PlatformToggleMap {
   youtube: boolean;
@@ -36,13 +40,31 @@ export interface StoredExtensionState {
   activeState: ActivePreference | null;
   profiles: PreferenceProfile[];
   discoveryItems: DiscoveryItem[];
+  banditStats: Record<string, BanditStat>;
+  exploreRatio: number;
   filterMode: 'hide' | 'dim';
   autoSteer: boolean;
   strictDetox: boolean;
   enabledPlatforms: PlatformToggleMap;
+  tempTimer: TemporaryTimerState | null;
+  activityLog: ActivityEntry[];
   syncSource: 'tab' | 'sync_code' | 'chrome_sync' | 'standalone';
   lastSyncAt: string | null;
   offline: boolean;
+}
+
+function appendActivity(
+  log: ActivityEntry[],
+  type: ActivityEntry['type'],
+  summary: string,
+): ActivityEntry[] {
+  const entry: ActivityEntry = {
+    id: `act_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: new Date().toISOString(),
+    type,
+    summary,
+  };
+  return [entry, ...log].slice(0, 40);
 }
 
 function mirrorToChromeSync(state: StoredExtensionState): void {
@@ -55,13 +77,14 @@ function mirrorToChromeSync(state: StoredExtensionState): void {
           filterMode: state.filterMode,
           autoSteer: state.autoSteer,
           strictDetox: state.strictDetox,
+          exploreRatio: state.exploreRatio,
           enabledPlatforms: state.enabledPlatforms,
           syncedAt: state.lastSyncAt || new Date().toISOString(),
         },
       })
       .catch(() => {});
   } catch {
-    // ignore chrome.storage.sync quota or disabled sync
+    // ignore quota or disabled chrome sync
   }
 }
 
@@ -73,10 +96,14 @@ async function getStored(): Promise<StoredExtensionState> {
     'activeState',
     'profiles',
     'discoveryItems',
+    'banditStats',
+    'exploreRatio',
     'filterMode',
     'autoSteer',
     'strictDetox',
     'enabledPlatforms',
+    'tempTimer',
+    'activityLog',
     'syncSource',
     'lastSyncAt',
     'offline',
@@ -88,6 +115,8 @@ async function getStored(): Promise<StoredExtensionState> {
   let filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
   let autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
   let strictDetox = Boolean(data.strictDetox);
+  let exploreRatio =
+    typeof data.exploreRatio === 'number' ? Math.max(0, Math.min(0.5, data.exploreRatio)) : 0.2;
   let enabledPlatforms: PlatformToggleMap = {
     ...DEFAULT_PLATFORMS,
     ...((data.enabledPlatforms as Partial<PlatformToggleMap>) || {}),
@@ -95,8 +124,10 @@ async function getStored(): Promise<StoredExtensionState> {
   let syncSource =
     (data.syncSource as StoredExtensionState['syncSource']) ||
     (activeProfile ? 'tab' : 'standalone');
+  let activityLog = (data.activityLog as ActivityEntry[]) || [];
+  const tempTimer = (data.tempTimer as TemporaryTimerState | null) || null;
+  const banditStats = (data.banditStats as Record<string, BanditStat>) || {};
 
-  // If this Chrome profile has no local ALGO state yet, try chrome.storage.sync first, then seed standalone starter modes
   if (!activeProfile) {
     try {
       const synced = await chrome.storage.sync.get(['algoSyncActiveProfile', 'algoSyncSettings']);
@@ -109,6 +140,7 @@ async function getStored(): Promise<StoredExtensionState> {
         if (s.filterMode === 'hide' || s.filterMode === 'dim') filterMode = s.filterMode;
         if (typeof s.autoSteer === 'boolean') autoSteer = s.autoSteer;
         if (typeof s.strictDetox === 'boolean') strictDetox = s.strictDetox;
+        if (typeof s.exploreRatio === 'number') exploreRatio = s.exploreRatio;
         if (s.enabledPlatforms) {
           enabledPlatforms = { ...DEFAULT_PLATFORMS, ...s.enabledPlatforms };
         }
@@ -130,6 +162,12 @@ async function getStored(): Promise<StoredExtensionState> {
       activeState = buildStandaloneActiveState(activeProfile.profile_id);
     }
 
+    activityLog = appendActivity(
+      activityLog,
+      'profile_switch',
+      `Initialized profile: ${activeProfile.name}`,
+    );
+
     await chrome.storage.local.set({
       activeProfile,
       activeState,
@@ -137,7 +175,9 @@ async function getStored(): Promise<StoredExtensionState> {
       filterMode,
       autoSteer,
       strictDetox,
+      exploreRatio,
       enabledPlatforms,
+      activityLog,
       syncSource,
     });
   }
@@ -149,19 +189,20 @@ async function getStored(): Promise<StoredExtensionState> {
     activeState,
     profiles,
     discoveryItems: (data.discoveryItems as DiscoveryItem[]) || [],
+    banditStats,
+    exploreRatio,
     filterMode,
     autoSteer,
     strictDetox,
     enabledPlatforms,
+    tempTimer,
+    activityLog,
     syncSource,
     lastSyncAt: (data.lastSyncAt as string) || null,
     offline: Boolean(data.offline),
   };
 }
 
-/**
- * Ensures YouTube tabs stay on clean https://www.youtube.com/ Home (never exposing search queries in the URL bar).
- */
 async function focusOrOpenCleanYouTubeHome(
   opts: { openIfNone?: boolean; forceHome?: boolean } = {},
 ): Promise<boolean> {
@@ -207,6 +248,43 @@ async function broadcastToPlatforms(state: StoredExtensionState): Promise<void> 
   }
 }
 
+/**
+ * Silently fetches & ranks a fresh live YouTube Home feed for the active profile's
+ * Genre × Language × Region directly inside the extension background worker.
+ */
+async function refreshLiveYouTubeFeed(
+  state: StoredExtensionState,
+  forceRefresh = false,
+): Promise<StoredExtensionState> {
+  if (!state.activeProfile) return state;
+  try {
+    const items = await fetchAndRankLiveYouTubeFeed(state.activeProfile, {
+      exploreRatio: state.exploreRatio,
+      limit: 16,
+      banditStats: state.banditStats,
+      forceRefresh,
+    });
+    if (items.length > 0) {
+      const updated: StoredExtensionState = {
+        ...state,
+        discoveryItems: items,
+        lastSyncAt: new Date().toISOString(),
+        offline: false,
+      };
+      await chrome.storage.local.set({
+        discoveryItems: items,
+        lastSyncAt: updated.lastSyncAt,
+        offline: false,
+      });
+      await broadcastToPlatforms(updated);
+      return updated;
+    }
+  } catch {
+    // preserve existing cached items if offline
+  }
+  return state;
+}
+
 async function getOpenAlgoTabs() {
   return chrome.tabs.query({
     url: [
@@ -231,12 +309,13 @@ async function pullFromOpenAlgoTabs(): Promise<boolean> {
   return false;
 }
 
-function encodeSyncCode(state: StoredExtensionState): string {
+export function encodeSyncCode(state: StoredExtensionState): string {
   const payload = {
     v: 1,
     activeProfile: state.activeProfile,
     profiles: state.profiles.slice(0, 12),
     discoveryItems: state.discoveryItems.slice(0, 12),
+    exploreRatio: state.exploreRatio,
     filterMode: state.filterMode,
     autoSteer: state.autoSteer,
     strictDetox: state.strictDetox,
@@ -252,7 +331,7 @@ function encodeSyncCode(state: StoredExtensionState): string {
   return `ALGO1:${btoa(bin)}`;
 }
 
-function decodeSyncCode(raw: string): Partial<StoredExtensionState> | null {
+export function decodeSyncCode(raw: string): Partial<StoredExtensionState> | null {
   const trimmed = raw.trim();
   if (!trimmed.startsWith('ALGO1:')) return null;
   const b64 = trimmed.slice(6).trim();
@@ -291,8 +370,54 @@ function applyLocalCreatorFeedback(
   };
 }
 
+async function restorePreviousProfileFromTemp(): Promise<StoredExtensionState> {
+  const state = await getStored();
+  if (chrome.alarms) {
+    await chrome.alarms.clear(TEMP_ALARM_NAME);
+  }
+  const prevId = state.tempTimer?.previousProfileId;
+  const restored = state.profiles.find((p) => p.profile_id === prevId) || state.profiles[0] || state.activeProfile;
+  const nextVersion = (state.activeState?.version ?? 1) + 1;
+  const updated: StoredExtensionState = {
+    ...state,
+    activeProfile: restored,
+    activeState: restored
+      ? {
+          ...(state.activeState || buildStandaloneActiveState(restored.profile_id)),
+          profile_id: restored.profile_id,
+          version: nextVersion,
+          activated_at: new Date().toISOString(),
+        }
+      : state.activeState,
+    tempTimer: null,
+    activityLog: appendActivity(
+      state.activityLog,
+      'temp_mode',
+      `Temporary mode ended · restored ${restored?.name || 'previous profile'}`,
+    ),
+    lastSyncAt: new Date().toISOString(),
+  };
+  await chrome.storage.local.set(updated);
+  mirrorToChromeSync(updated);
+  await broadcastToPlatforms(updated);
+  return refreshLiveYouTubeFeed(updated, true);
+}
+
+if (chrome.alarms) {
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === TEMP_ALARM_NAME) {
+      restorePreviousProfileFromTemp().catch(() => {});
+    }
+  });
+}
+
 chrome.runtime.onInstalled.addListener(() => {
-  getStored().then((state) => broadcastToPlatforms(state));
+  getStored().then(async (state) => {
+    await broadcastToPlatforms(state);
+    if (state.discoveryItems.length === 0) {
+      await refreshLiveYouTubeFeed(state, false);
+    }
+  });
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -306,7 +431,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         activeProfile: p.activeProfile || prev.activeProfile,
         activeState: p.activeState || prev.activeState,
         profiles: Array.isArray(p.profiles) && p.profiles.length > 0 ? p.profiles : prev.profiles,
-        discoveryItems: Array.isArray(p.discoveryItems) ? p.discoveryItems : prev.discoveryItems,
+        discoveryItems:
+          Array.isArray(p.discoveryItems) && p.discoveryItems.length > 0
+            ? p.discoveryItems
+            : prev.discoveryItems,
         strictDetox: typeof p.strictDetox === 'boolean' ? p.strictDetox : prev.strictDetox,
         syncSource: 'tab',
         lastSyncAt: p.syncedAt || new Date().toISOString(),
@@ -325,42 +453,80 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg?.type === 'ALGO_SYNC_NOW') {
     pullFromOpenAlgoTabs().then(async (pulled) => {
-      const state = await getStored();
-      await broadcastToPlatforms(state);
+      let state = await getStored();
+      // Check if an active temporary timer already expired while browser slept
+      if (state.tempTimer?.active && !state.tempTimer.paused && state.tempTimer.endsAt) {
+        if (Date.now() >= state.tempTimer.endsAt) {
+          state = await restorePreviousProfileFromTemp();
+        }
+      }
+      if (state.discoveryItems.length === 0) {
+        state = await refreshLiveYouTubeFeed(state, false);
+      } else {
+        await broadcastToPlatforms(state);
+      }
       sendResponse({ ok: pulled || Boolean(state.activeProfile), state });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_REFRESH_FEED') {
+    getStored().then(async (state) => {
+      const updated = await refreshLiveYouTubeFeed(state, true);
+      sendResponse({ ok: true, state: updated });
     });
     return true;
   }
 
   if (msg?.type === 'ALGO_SET_FILTER_MODE') {
     const filterMode: 'hide' | 'dim' = msg.filterMode === 'dim' ? 'dim' : 'hide';
-    chrome.storage.local.set({ filterMode }).then(async () => {
-      const state = await getStored();
-      mirrorToChromeSync(state);
-      await broadcastToPlatforms(state);
-      sendResponse({ ok: true, state });
+    getStored().then(async (prev) => {
+      const updated: StoredExtensionState = { ...prev, filterMode };
+      await chrome.storage.local.set({ filterMode });
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      sendResponse({ ok: true, state: updated });
     });
     return true;
   }
 
   if (msg?.type === 'ALGO_SET_STRICT_DETOX') {
     const strictDetox = Boolean(msg.strictDetox);
-    chrome.storage.local.set({ strictDetox }).then(async () => {
-      const state = await getStored();
-      mirrorToChromeSync(state);
-      await broadcastToPlatforms(state);
-      sendResponse({ ok: true, state });
+    getStored().then(async (prev) => {
+      const activityLog = appendActivity(
+        prev.activityLog,
+        'rule_update',
+        `Strict Detox turned ${strictDetox ? 'ON' : 'OFF'}`,
+      );
+      const updated: StoredExtensionState = { ...prev, strictDetox, activityLog };
+      await chrome.storage.local.set({ strictDetox, activityLog });
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      sendResponse({ ok: true, state: updated });
     });
     return true;
   }
 
   if (msg?.type === 'ALGO_SET_AUTO_STEER') {
     const autoSteer = Boolean(msg.autoSteer);
-    chrome.storage.local.set({ autoSteer }).then(async () => {
-      const state = await getStored();
-      mirrorToChromeSync(state);
-      await broadcastToPlatforms(state);
-      sendResponse({ ok: true, state });
+    getStored().then(async (prev) => {
+      const updated: StoredExtensionState = { ...prev, autoSteer };
+      await chrome.storage.local.set({ autoSteer });
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_SET_EXPLORE_RATIO') {
+    const exploreRatio = Math.max(0, Math.min(0.5, Number(msg.exploreRatio) || 0));
+    getStored().then(async (prev) => {
+      const updated: StoredExtensionState = { ...prev, exploreRatio };
+      await chrome.storage.local.set({ exploreRatio });
+      mirrorToChromeSync(updated);
+      const refreshed = await refreshLiveYouTubeFeed(updated, true);
+      sendResponse({ ok: true, state: refreshed });
     });
     return true;
   }
@@ -372,11 +538,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         ...prev.enabledPlatforms,
         [platform]: Boolean(msg.enabled),
       };
-      await chrome.storage.local.set({ enabledPlatforms });
-      const state = await getStored();
-      mirrorToChromeSync(state);
-      await broadcastToPlatforms(state);
-      sendResponse({ ok: true, state });
+      const activityLog = appendActivity(
+        prev.activityLog,
+        'rule_update',
+        `${platform.toUpperCase()} filtering ${msg.enabled ? 'enabled' : 'paused'}`,
+      );
+      const updated: StoredExtensionState = { ...prev, enabledPlatforms, activityLog };
+      await chrome.storage.local.set({ enabledPlatforms, activityLog });
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      sendResponse({ ok: true, state: updated });
     });
     return true;
   }
@@ -387,8 +558,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: false });
         return;
       }
-      const nextLang = typeof msg.language === 'string' ? msg.language : state.activeProfile.languages?.[0] || 'Any';
-      const nextPlace = typeof msg.place === 'string' ? msg.place : state.activeProfile.geography?.[0] || 'Global';
+      const nextLang =
+        typeof msg.language === 'string'
+          ? msg.language
+          : state.activeProfile.languages?.[0] || 'Any';
+      const nextPlace =
+        typeof msg.place === 'string'
+          ? msg.place
+          : state.activeProfile.geography?.[0] || 'Global';
       const updatedProfile: PreferenceProfile = {
         ...state.activeProfile,
         languages: nextLang === 'Any' ? [] : [nextLang],
@@ -402,17 +579,348 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const updatedState: ActivePreference = state.activeState
         ? { ...state.activeState, version: nextVersion, activated_at: new Date().toISOString() }
         : buildStandaloneActiveState(updatedProfile.profile_id);
+      const activityLog = appendActivity(
+        state.activityLog,
+        'rule_update',
+        `Updated ${updatedProfile.name}: ${nextLang} · ${nextPlace}`,
+      );
       const updated: StoredExtensionState = {
         ...state,
         activeProfile: updatedProfile,
         activeState: updatedState,
         profiles: updatedProfiles,
+        activityLog,
         lastSyncAt: new Date().toISOString(),
       };
       await chrome.storage.local.set(updated);
       mirrorToChromeSync(updated);
       await broadcastToPlatforms(updated);
+      const refreshed = await refreshLiveYouTubeFeed(updated, true);
+      sendResponse({ ok: true, state: refreshed });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_UPDATE_RULES') {
+    getStored().then(async (state) => {
+      if (!state.activeProfile) {
+        sendResponse({ ok: false });
+        return;
+      }
+      const includeTopics: string[] = Array.isArray(msg.includeTopics)
+        ? msg.includeTopics.map((s: string) => s.trim()).filter(Boolean)
+        : state.activeProfile.include_rules.subcategories;
+      const avoidTopics: string[] = Array.isArray(msg.avoidTopics)
+        ? msg.avoidTopics.map((s: string) => s.trim()).filter(Boolean)
+        : state.activeProfile.exclude_rules.keywords;
+
+      const normInclude = includeTopics.map((t) => t.toLowerCase().replace(/\s+/g, '_'));
+      const normAvoid = avoidTopics.map((t) => t.toLowerCase());
+
+      const updatedProfile: PreferenceProfile = {
+        ...state.activeProfile,
+        include_rules: {
+          ...state.activeProfile.include_rules,
+          subcategories: normInclude,
+          keywords: includeTopics.map((t) => t.toLowerCase()),
+        },
+        exclude_rules: {
+          ...state.activeProfile.exclude_rules,
+          categories: normAvoid.filter((t) =>
+            ['politics', 'news', 'celebrity', 'violence'].includes(t),
+          ),
+          keywords: normAvoid,
+        },
+        updated_at: new Date().toISOString(),
+      };
+      const updatedProfiles = state.profiles.map((p) =>
+        p.profile_id === updatedProfile.profile_id ? updatedProfile : p,
+      );
+      const nextVersion = (state.activeState?.version ?? 1) + 1;
+      const updatedState: ActivePreference = state.activeState
+        ? { ...state.activeState, version: nextVersion, activated_at: new Date().toISOString() }
+        : buildStandaloneActiveState(updatedProfile.profile_id);
+      const activityLog = appendActivity(
+        state.activityLog,
+        'rule_update',
+        `Saved rules on ${updatedProfile.name} (${includeTopics.length} include, ${avoidTopics.length} avoid)`,
+      );
+      const updated: StoredExtensionState = {
+        ...state,
+        activeProfile: updatedProfile,
+        activeState: updatedState,
+        profiles: updatedProfiles,
+        activityLog,
+        lastSyncAt: new Date().toISOString(),
+      };
+      await chrome.storage.local.set(updated);
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      const refreshed = await refreshLiveYouTubeFeed(updated, true);
+      sendResponse({ ok: true, state: refreshed });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_CREATE_PROFILE' && msg.name) {
+    getStored().then(async (state) => {
+      const now = new Date().toISOString();
+      const name = String(msg.name).trim();
+      const base = state.activeProfile || buildStandaloneStarterProfiles()[0];
+      const newProfile: PreferenceProfile = {
+        ...base,
+        profile_id: `custom_${Date.now().toString(36)}`,
+        name,
+        description: msg.description || `Custom profile: ${name}`,
+        is_template: false,
+        languages: msg.language && msg.language !== 'Any' ? [msg.language] : base.languages,
+        geography: msg.place && msg.place !== 'Global' ? [msg.place] : base.geography,
+        created_at: now,
+        updated_at: now,
+      };
+      const profiles = [...state.profiles, newProfile];
+      const nextVersion = (state.activeState?.version ?? 1) + 1;
+      const updated: StoredExtensionState = {
+        ...state,
+        activeProfile: newProfile,
+        activeState: {
+          ...(state.activeState || buildStandaloneActiveState(newProfile.profile_id)),
+          profile_id: newProfile.profile_id,
+          version: nextVersion,
+          activated_at: now,
+        },
+        profiles,
+        activityLog: appendActivity(state.activityLog, 'profile_switch', `Created & activated "${name}"`),
+        lastSyncAt: now,
+      };
+      await chrome.storage.local.set(updated);
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      const refreshed = await refreshLiveYouTubeFeed(updated, true);
+      sendResponse({ ok: true, state: refreshed });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_RENAME_PROFILE' && msg.profileId && msg.name) {
+    getStored().then(async (state) => {
+      const nextName = String(msg.name).trim();
+      if (!nextName) {
+        sendResponse({ ok: false, error: 'Name required' });
+        return;
+      }
+      const profiles = state.profiles.map((p) =>
+        p.profile_id === msg.profileId
+          ? { ...p, name: nextName, updated_at: new Date().toISOString() }
+          : p,
+      );
+      const activeProfile: PreferenceProfile | null =
+        state.activeProfile && state.activeProfile.profile_id === msg.profileId
+          ? { ...state.activeProfile, name: nextName, updated_at: new Date().toISOString() }
+          : state.activeProfile;
+      const updated: StoredExtensionState = {
+        ...state,
+        activeProfile,
+        profiles,
+        activityLog: appendActivity(state.activityLog, 'rule_update', `Renamed profile to "${nextName}"`),
+      };
+      await chrome.storage.local.set(updated);
+      await broadcastToPlatforms(updated);
       sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_DUPLICATE_PROFILE' && msg.profileId) {
+    getStored().then(async (state) => {
+      const src = state.profiles.find((p) => p.profile_id === msg.profileId);
+      if (!src) {
+        sendResponse({ ok: false, error: 'Profile not found' });
+        return;
+      }
+      const now = new Date().toISOString();
+      const copy: PreferenceProfile = {
+        ...src,
+        profile_id: `custom-${Date.now()}`,
+        name: `${src.name} (Copy)`,
+        created_at: now,
+        updated_at: now,
+      };
+      const updated: StoredExtensionState = {
+        ...state,
+        profiles: [...state.profiles, copy],
+        activityLog: appendActivity(state.activityLog, 'profile_switch', `Duplicated "${src.name}"`),
+      };
+      await chrome.storage.local.set(updated);
+      sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_DELETE_PROFILE' && msg.profileId) {
+    getStored().then(async (state) => {
+      if (state.profiles.length <= 1) {
+        sendResponse({ ok: false, error: 'Keep at least one profile.' });
+        return;
+      }
+      const target = state.profiles.find((p) => p.profile_id === msg.profileId);
+      const remaining = state.profiles.filter((p) => p.profile_id !== msg.profileId);
+      const nextActive =
+        state.activeProfile?.profile_id === msg.profileId ? remaining[0] : state.activeProfile;
+      const updated: StoredExtensionState = {
+        ...state,
+        activeProfile: nextActive,
+        profiles: remaining,
+        activityLog: appendActivity(
+          state.activityLog,
+          'profile_switch',
+          `Deleted profile "${target?.name || msg.profileId}"`,
+        ),
+      };
+      await chrome.storage.local.set(updated);
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_START_TEMP_MODE') {
+    getStored().then(async (state) => {
+      const durationMin = Math.max(5, Math.min(180, Number(msg.durationMin) || 30));
+      const targetProfile =
+        state.profiles.find((p) => p.profile_id === msg.profileId) || state.activeProfile;
+      if (!targetProfile || !state.activeProfile) {
+        sendResponse({ ok: false });
+        return;
+      }
+      const remainingMs = durationMin * 60 * 1000;
+      const endsAt = Date.now() + remainingMs;
+      const tempTimer: TemporaryTimerState = {
+        active: true,
+        paused: false,
+        modeName: targetProfile.name,
+        profileId: targetProfile.profile_id,
+        previousProfileId: state.tempTimer?.previousProfileId || state.activeProfile.profile_id,
+        durationMin,
+        remainingMs,
+        endsAt,
+      };
+      if (chrome.alarms) {
+        await chrome.alarms.create(TEMP_ALARM_NAME, { when: endsAt });
+      }
+      const nextVersion = (state.activeState?.version ?? 1) + 1;
+      const updated: StoredExtensionState = {
+        ...state,
+        activeProfile: targetProfile,
+        activeState: {
+          ...(state.activeState || buildStandaloneActiveState(targetProfile.profile_id)),
+          profile_id: targetProfile.profile_id,
+          version: nextVersion,
+          activated_at: new Date().toISOString(),
+        },
+        tempTimer,
+        activityLog: appendActivity(
+          state.activityLog,
+          'temp_mode',
+          `Started temporary mode: ${targetProfile.name} (${durationMin}m)`,
+        ),
+        lastSyncAt: new Date().toISOString(),
+      };
+      await chrome.storage.local.set(updated);
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      const refreshed = await refreshLiveYouTubeFeed(updated, true);
+      sendResponse({ ok: true, state: refreshed });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_PAUSE_TEMP_MODE') {
+    getStored().then(async (state) => {
+      if (!state.tempTimer?.active || state.tempTimer.paused) {
+        sendResponse({ ok: false });
+        return;
+      }
+      const remainingMs = Math.max(
+        1000,
+        (state.tempTimer.endsAt || Date.now()) - Date.now(),
+      );
+      if (chrome.alarms) await chrome.alarms.clear(TEMP_ALARM_NAME);
+      const tempTimer: TemporaryTimerState = {
+        ...state.tempTimer,
+        paused: true,
+        remainingMs,
+        endsAt: null,
+      };
+      const updated: StoredExtensionState = { ...state, tempTimer };
+      await chrome.storage.local.set({ tempTimer });
+      sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_RESUME_TEMP_MODE') {
+    getStored().then(async (state) => {
+      if (!state.tempTimer?.active || !state.tempTimer.paused) {
+        sendResponse({ ok: false });
+        return;
+      }
+      const endsAt = Date.now() + state.tempTimer.remainingMs;
+      if (chrome.alarms) await chrome.alarms.create(TEMP_ALARM_NAME, { when: endsAt });
+      const tempTimer: TemporaryTimerState = {
+        ...state.tempTimer,
+        paused: false,
+        endsAt,
+      };
+      const updated: StoredExtensionState = { ...state, tempTimer };
+      await chrome.storage.local.set({ tempTimer });
+      sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_END_TEMP_MODE') {
+    restorePreviousProfileFromTemp().then((updated) => {
+      sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_CLEAR_ACTIVITY') {
+    chrome.storage.local.set({ activityLog: [] }).then(async () => {
+      const state = await getStored();
+      sendResponse({ ok: true, state });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_FACTORY_RESET') {
+    getStored().then(async () => {
+      if (chrome.alarms) await chrome.alarms.clear(TEMP_ALARM_NAME);
+      const profiles = buildStandaloneStarterProfiles();
+      const activeProfile = profiles[0];
+      const fresh: Partial<StoredExtensionState> = {
+        activeProfile,
+        activeState: buildStandaloneActiveState(activeProfile.profile_id),
+        profiles,
+        discoveryItems: [],
+        banditStats: {},
+        exploreRatio: 0.2,
+        filterMode: 'hide',
+        autoSteer: true,
+        strictDetox: false,
+        enabledPlatforms: { ...DEFAULT_PLATFORMS },
+        tempTimer: null,
+        activityLog: appendActivity([], 'rule_update', 'Reset ALGO to clean starter profiles'),
+        syncSource: 'standalone',
+        lastSyncAt: new Date().toISOString(),
+      };
+      await chrome.storage.local.set(fresh);
+      const state = await getStored();
+      mirrorToChromeSync(state);
+      const refreshed = await refreshLiveYouTubeFeed(state, true);
+      sendResponse({ ok: true, state: refreshed });
     });
     return true;
   }
@@ -450,6 +958,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           discoveryItems: Array.isArray(decoded.discoveryItems)
             ? decoded.discoveryItems
             : prev.discoveryItems,
+          exploreRatio:
+            typeof decoded.exploreRatio === 'number' ? decoded.exploreRatio : prev.exploreRatio,
           filterMode: decoded.filterMode === 'dim' ? 'dim' : 'hide',
           autoSteer: decoded.autoSteer === undefined ? prev.autoSteer : Boolean(decoded.autoSteer),
           strictDetox:
@@ -457,6 +967,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           enabledPlatforms: decoded.enabledPlatforms
             ? { ...DEFAULT_PLATFORMS, ...decoded.enabledPlatforms }
             : prev.enabledPlatforms,
+          activityLog: appendActivity(
+            prev.activityLog,
+            'sync',
+            `Imported Sync Code (${decoded.activeProfile.name})`,
+          ),
           syncSource: 'sync_code',
           lastSyncAt: new Date().toISOString(),
           offline: false,
@@ -464,7 +979,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await chrome.storage.local.set(updated);
         mirrorToChromeSync(updated);
         await broadcastToPlatforms(updated);
-        sendResponse({ ok: true, state: updated });
+        const refreshed =
+          updated.discoveryItems.length === 0
+            ? await refreshLiveYouTubeFeed(updated, true)
+            : updated;
+        sendResponse({ ok: true, state: refreshed });
       } catch {
         sendResponse({ ok: false, error: 'Invalid Sync Code format.' });
       }
@@ -475,15 +994,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_STEER_NOW') {
     getStored().then(async (state) => {
       await focusOrOpenCleanYouTubeHome({ openIfNone: true, forceHome: true });
-      await broadcastToPlatforms(state);
-      sendResponse({ ok: true });
+      const refreshed =
+        state.discoveryItems.length === 0 ? await refreshLiveYouTubeFeed(state, true) : state;
+      await broadcastToPlatforms(refreshed);
+      sendResponse({ ok: true, state: refreshed });
     });
     return true;
   }
 
   if (msg?.type === 'ALGO_ACTIVATE_PROFILE' && msg.profileId) {
     getStored().then(async (state) => {
-      // 1. Try syncing via open ALGO tab if available in this Chrome profile
+      // 1. Try open ALGO tab bridge first
       const algoTabs = await getOpenAlgoTabs();
       for (const tab of algoTabs) {
         if (!tab.id) continue;
@@ -492,11 +1013,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             type: 'ALGO_BRIDGE_ACTIVATE',
             profileId: msg.profileId,
           });
-          if (res?.ok && res.data) {
+          if (res?.ok && res.data?.active_profile) {
             const updated: StoredExtensionState = {
               ...state,
-              activeProfile: res.data.active_profile || state.activeProfile,
+              activeProfile: res.data.active_profile,
               activeState: res.data.active_state || state.activeState,
+              activityLog: appendActivity(
+                state.activityLog,
+                'profile_switch',
+                `Switched to ${res.data.active_profile.name}`,
+              ),
               syncSource: 'tab',
               lastSyncAt: new Date().toISOString(),
               offline: false,
@@ -504,7 +1030,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             await chrome.storage.local.set(updated);
             mirrorToChromeSync(updated);
             await broadcastToPlatforms(updated);
-            sendResponse({ ok: true, state: updated });
+            const refreshed = await refreshLiveYouTubeFeed(updated, true);
+            sendResponse({ ok: true, state: refreshed });
             return;
           }
         } catch {
@@ -512,7 +1039,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
       }
 
-      // 2. Fallback: activate locally so any Chrome profile works without needing an ALGO tab open
+      // 2. Standalone local activation + instant live YouTube reranking
       const localMatch = state.profiles.find((p) => p.profile_id === msg.profileId);
       if (localMatch) {
         const nextVersion = (state.activeState?.version ?? 1) + 1;
@@ -525,12 +1052,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             version: nextVersion,
             activated_at: new Date().toISOString(),
           },
+          activityLog: appendActivity(
+            state.activityLog,
+            'profile_switch',
+            `Switched to ${localMatch.name}`,
+          ),
           lastSyncAt: new Date().toISOString(),
         };
         await chrome.storage.local.set(updated);
         mirrorToChromeSync(updated);
         await broadcastToPlatforms(updated);
-        sendResponse({ ok: true, state: updated });
+        const refreshed = await refreshLiveYouTubeFeed(updated, true);
+        sendResponse({ ok: true, state: refreshed });
         return;
       }
 
@@ -544,27 +1077,56 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     msg.feedback
   ) {
     getStored().then(async (state) => {
-      // Always update local active profile immediately so standalone Chrome profiles learn too
       if (state.activeProfile && msg.feedback.creator) {
+        const creator = String(msg.feedback.creator).trim();
+        const creatorKey = creator.toLowerCase();
         const updatedProfile = applyLocalCreatorFeedback(
           state.activeProfile,
           msg.feedback.action,
-          msg.feedback.creator,
+          creator,
         );
         const updatedProfiles = state.profiles.map((p) =>
           p.profile_id === updatedProfile.profile_id ? updatedProfile : p,
         );
+        const prevStat = state.banditStats[creatorKey] || {
+          impressions: 1,
+          positive: 0,
+          negative: 0,
+          last_interacted_at: new Date().toISOString(),
+        };
+        const nextStat: BanditStat = {
+          ...prevStat,
+          positive:
+            prevStat.positive +
+            (msg.feedback.action === 'allow_similar'
+              ? 3
+              : msg.feedback.action === 'watched'
+                ? 1
+                : 0),
+          negative: prevStat.negative + (msg.feedback.action === 'hide_similar' ? 3 : 0),
+          last_interacted_at: new Date().toISOString(),
+        };
+        const banditStats = { ...state.banditStats, [creatorKey]: nextStat };
+        const activityLog =
+          msg.feedback.action === 'watched'
+            ? state.activityLog
+            : appendActivity(
+                state.activityLog,
+                'feedback',
+                `${msg.feedback.action === 'allow_similar' ? 'Boosted' : 'Blocked'} creator: ${creator}`,
+              );
         const updated: StoredExtensionState = {
           ...state,
           activeProfile: updatedProfile,
           profiles: updatedProfiles,
+          banditStats,
+          activityLog,
         };
         await chrome.storage.local.set(updated);
         mirrorToChromeSync(updated);
         await broadcastToPlatforms(updated);
       }
 
-      // Also forward to ALGO tab if one is open in this Chrome profile
       const algoTabs = await getOpenAlgoTabs();
       for (const tab of algoTabs) {
         if (!tab.id) continue;

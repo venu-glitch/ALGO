@@ -344,24 +344,26 @@ function extractCardMetadata(card: Element): { title: string; channel?: string }
 }
 
 function updateFloatingPill(): void {
-  if (!currentProfile) return;
   let pill = document.getElementById('algo-floating-pill') as HTMLDivElement | null;
+  if (!currentProfile || !youtubeEnabled) {
+    pill?.remove();
+    return;
+  }
   if (!pill) {
     pill = document.createElement('div');
     pill.id = 'algo-floating-pill';
     pill.style.cssText =
-      'position:fixed;bottom:16px;right:16px;z-index:9999;background:#0f172a;color:#f8fafc;padding:8px 14px;border-radius:999px;font-family:system-ui,-apple-system,sans-serif;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(15,23,42,0.35);display:flex;align-items:center;gap:8px;border:1px solid rgba(255,255,255,0.14);';
+      'position:fixed;bottom:16px;right:16px;z-index:9999;background:#F7F2EC;color:#171717;padding:8px 14px;border-radius:999px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(23,23,23,0.16);display:flex;align-items:center;gap:8px;border:1px solid #E9E4DE;';
     document.body.appendChild(pill);
   }
 
-  const version = currentState?.version ?? 1;
-  const label = hiddenCount > 0 ? `${hiddenCount} filtered` : 'Synced';
+  const label = hiddenCount > 0 ? `${hiddenCount} filtered` : 'Filtering active';
   pill.innerHTML = '';
 
   const statusSpan = document.createElement('span');
   statusSpan.style.cssText = 'display:inline-flex;align-items:center;gap:8px;cursor:pointer;';
-  statusSpan.title = 'Open ALGO Unified Control Panel';
-  statusSpan.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:#10b981;display:inline-block;"></span><span>ALGO: ${currentProfile.name} (v${version})</span><span style="opacity:0.7;">&bull; ${label}</span>`;
+  statusSpan.title = 'Open ALGO Control Center';
+  statusSpan.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:#FF7417;display:inline-block;"></span><span>ALGO &middot; ${currentProfile.name}</span><span style="color:#77716B;">&middot; ${label}</span>`;
   statusSpan.onclick = () => window.open(apiBase, '_blank');
   pill.appendChild(statusSpan);
 }
