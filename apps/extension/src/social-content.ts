@@ -691,24 +691,28 @@ function updateFloatingPill(): void {
   if (!pill) {
     pill = document.createElement('div');
     pill.id = 'algo-social-pill';
+    const isMobileViewport = window.innerWidth <= 640;
     pill.style.cssText = [
       'position:fixed',
-      'bottom:16px',
-      'right:16px',
+      `bottom:${isMobileViewport ? '68px' : '16px'}`,
+      `right:${isMobileViewport ? '12px' : '16px'}`,
       'z-index:99999',
       'background:#F7F2EC',
       'color:#171717',
-      'padding:8px 14px',
+      `padding:${isMobileViewport ? '6px 10px' : '8px 14px'}`,
       'border-radius:999px',
-      'font-size:12px',
+      `font-size:${isMobileViewport ? '11px' : '12px'}`,
       'font-weight:600',
       'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
       'box-shadow:0 8px 24px rgba(23,23,23,0.16)',
       'display:flex',
       'align-items:center',
-      'gap:8px',
+      'gap:6px',
       'cursor:pointer',
       'border:1px solid #E9E4DE',
+      'max-width:calc(100vw - 24px)',
+      'overflow:hidden',
+      'white-space:nowrap',
     ].join(';');
     pill.title = 'Click to open ALGO Control Center';
     pill.onclick = () => window.open(apiBase, '_blank');

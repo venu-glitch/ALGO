@@ -26,11 +26,17 @@ const DEFAULT_PLATFORMS: PlatformToggleMap = {
 
 const SUPPORTED_PLATFORM_URLS = [
   'https://www.youtube.com/*',
+  'https://m.youtube.com/*',
   'https://www.instagram.com/*',
+  'https://m.instagram.com/*',
   'https://instagram.com/*',
   'https://www.facebook.com/*',
+  'https://m.facebook.com/*',
+  'https://touch.facebook.com/*',
   'https://web.facebook.com/*',
   'https://www.tiktok.com/*',
+  'https://m.tiktok.com/*',
+  'https://tiktok.com/*',
 ];
 
 export interface StoredExtensionState {

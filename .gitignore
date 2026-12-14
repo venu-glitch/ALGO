@@ -1,5 +1,8 @@
 node_modules/
 dist/
+dist-firefox/
+dist-safari/
+safari-xcode/
 build/
 .env
 .env.local

@@ -429,7 +429,7 @@ async function render(): Promise<void> {
       <section class="algo-card" aria-label="Browser platforms">
         <div class="section-head">
           <span class="section-title">Browser platforms</span>
-          <span class="section-helper">Desktop web only</span>
+          <span class="section-helper">Desktop &amp; mobile web</span>
         </div>
         ${platformRowsHtml}
       </section>

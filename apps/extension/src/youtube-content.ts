@@ -7,6 +7,10 @@ const CARD_SELECTORS = [
   'ytd-compact-video-renderer',
   'ytd-grid-video-renderer',
   'ytd-reel-item-renderer',
+  'ytm-rich-item-renderer',
+  'ytm-video-with-context-renderer',
+  'ytm-compact-video-renderer',
+  'ytm-reel-item-renderer',
   'ytm-shorts-lockup-view-model',
 ].join(', ');
 
@@ -43,7 +47,10 @@ function applyStrictDetoxStyles(): void {
     ytd-guide-entry-renderer a[title="Shorts"],
     ytd-mini-guide-entry-renderer[aria-label="Shorts"],
     ytd-watch-next-secondary-results-renderer,
-    #related {
+    #related,
+    ytm-reel-shelf-renderer,
+    ytm-pivot-bar-item-renderer .pivot-shorts,
+    ytm-item-section-renderer[section-identifier="related-items"] {
       display: none !important;
     }
   `;
@@ -75,21 +82,32 @@ function renderNativeHomeFeed(): void {
     homeStyle.id = 'algo-home-hide-style';
     homeStyle.textContent = `
       ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #contents,
-      ytd-browse[page-subtype="home"] ytd-feed-nudge-renderer {
+      ytd-browse[page-subtype="home"] ytd-feed-nudge-renderer,
+      ytm-browse ytm-rich-grid-renderer > .rich-grid-renderer-contents,
+      ytm-browse ytm-section-list-renderer > lazy-list {
         display: none !important;
       }
       #algo-native-home-feed {
         width: 100%;
         max-width: 1520px;
         margin: 0 auto;
-        padding: 16px 24px 64px 24px;
+        padding: 16px 24px 80px 24px;
         box-sizing: border-box;
         font-family: "Roboto", "Arial", sans-serif;
       }
       .algo-yt-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(min(310px, 100%), 1fr));
         gap: 24px 16px;
+      }
+      @media (max-width: 640px) {
+        #algo-native-home-feed {
+          padding: 12px 12px 92px 12px;
+        }
+        .algo-yt-grid {
+          grid-template-columns: 1fr;
+          gap: 18px;
+        }
       }
       .algo-yt-card {
         display: flex;
@@ -169,7 +187,10 @@ function renderNativeHomeFeed(): void {
   const host =
     document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
     document.querySelector('ytd-browse[page-subtype="home"] #primary') ||
-    document.querySelector('ytd-browse[page-subtype="home"]');
+    document.querySelector('ytd-browse[page-subtype="home"]') ||
+    document.querySelector('ytm-browse ytm-rich-grid-renderer') ||
+    document.querySelector('ytm-browse .tab-content') ||
+    document.querySelector('ytm-browse');
   if (!host) return;
 
   const dark = isYouTubeDarkMode();
@@ -331,13 +352,13 @@ function renderNativeHomeFeed(): void {
 
 function extractCardMetadata(card: Element): { title: string; channel?: string } | null {
   const titleEl = card.querySelector(
-    '#video-title, a#video-title-link, h3 a, .shortsLockupViewModelHostMetadataTitle',
+    '#video-title, a#video-title-link, h3 a, .media-item-headline, .compact-media-item-headline, .shortsLockupViewModelHostMetadataTitle',
   );
   const title = titleEl?.textContent?.trim();
   if (!title) return null;
 
   const channelEl = card.querySelector(
-    '#channel-name #text, ytd-channel-name #text, .ytd-channel-name a',
+    '#channel-name #text, ytd-channel-name #text, .ytd-channel-name a, .ytm-badge-and-byline-item-byline, .compact-media-item-byline',
   );
   const channel = channelEl?.textContent?.trim() || undefined;
   return { title, channel };
