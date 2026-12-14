@@ -46,7 +46,89 @@ let strictDetox = false;
 let enabledPlatforms: PlatformToggleMap = { ...DEFAULT_PLATFORMS };
 let apiBase = 'https://algo--u6uudcs2.preview.devinapps.com';
 let hiddenCount = 0;
+let scannedCount = 0;
 let lastTikTokSkipAt = 0;
+let lastReelSkipAt = 0;
+
+function isInstagramReelsRoute(): boolean {
+  if (PLATFORM !== 'instagram') return false;
+  const path = window.location.pathname.toLowerCase();
+  return path.startsWith('/reels') || path.startsWith('/reel/');
+}
+
+const IG_RESERVED_PATHS = new Set([
+  'reels',
+  'reel',
+  'explore',
+  'direct',
+  'accounts',
+  'p',
+  'stories',
+  'audio',
+  'about',
+  'legal',
+  'developer',
+  'locations',
+]);
+
+function extractIgUsernameFromAnchor(a: Element): string {
+  const href = (a.getAttribute('href') || '').trim();
+  if (!href.startsWith('/')) return '';
+  const seg = href.split('/').filter(Boolean)[0] || '';
+  if (!seg || IG_RESERVED_PATHS.has(seg.toLowerCase())) return '';
+  const text = (a.textContent || '').trim().replace(/^@/, '');
+  if (text && text.length <= 40 && !text.includes(' ')) return text;
+  return seg;
+}
+
+function findInstagramReelContainers(): HTMLElement[] {
+  const videos = Array.from(document.querySelectorAll<HTMLVideoElement>('video'));
+  const containers: HTMLElement[] = [];
+  const seen = new Set<HTMLElement>();
+
+  for (const video of videos) {
+    // Skip videos already inside a standard feed <article>
+    if (video.closest('article')) continue;
+
+    // Walk up to find the Reel item container that holds both the video and its caption/creator controls
+    let node: HTMLElement | null = video.parentElement;
+    let best: HTMLElement | null = null;
+    for (let depth = 0; depth < 12 && node; depth += 1) {
+      if (node.tagName === 'MAIN' || node.tagName === 'BODY' || node.tagName === 'HTML') break;
+      const rect = node.getBoundingClientRect();
+      // A Reel slide container is roughly viewport height or tall enough to hold the player + overlay
+      const hasLinks = node.querySelector('a[href^="/"]') !== null;
+      const hasButtons = node.querySelectorAll('button, div[role="button"]').length >= 2;
+      if (hasLinks && hasButtons && rect.height >= 260 && rect.height <= window.innerHeight * 1.4) {
+        best = node;
+      }
+      // Stop if this node contains multiple distinct videos (it's the outer scroll wrapper)
+      if (node.querySelectorAll('video').length > 1) break;
+      node = node.parentElement;
+    }
+
+    const target = best || video.parentElement;
+    if (target && !seen.has(target)) {
+      seen.add(target);
+      target.dataset.algoReel = '1';
+      containers.push(target);
+    }
+  }
+
+  return containers;
+}
+
+function collectCards(platform: SocialPlatform): HTMLElement[] {
+  const standard = Array.from(document.querySelectorAll<HTMLElement>(getCardSelectors(platform)));
+  if (platform !== 'instagram') return standard;
+
+  const reels = findInstagramReelContainers();
+  if (reels.length === 0) return standard;
+
+  const merged = new Set<HTMLElement>(standard);
+  reels.forEach((r) => merged.add(r));
+  return Array.from(merged);
+}
 
 function isPlatformEnabled(): boolean {
   if (!PLATFORM) return false;
@@ -77,16 +159,27 @@ function getCardSelectors(platform: SocialPlatform): string {
 
 function extractPostMetadata(card: HTMLElement, platform: SocialPlatform): ExtractedPost | null {
   if (platform === 'instagram') {
-    const creatorEl =
-      card.querySelector('header a[href^="/"]') ||
-      card.querySelector('a[role="link"][href^="/"] span') ||
-      card.querySelector('a[href^="/"]');
-    const channel = (creatorEl?.textContent || '').trim().replace(/^@/, '');
+    let channel = '';
+    const headerLink = card.querySelector('header a[href^="/"]');
+    if (headerLink) {
+      channel = extractIgUsernameFromAnchor(headerLink);
+    }
+    if (!channel) {
+      const links = Array.from(card.querySelectorAll('a[href^="/"]'));
+      for (const link of links) {
+        const u = extractIgUsernameFromAnchor(link);
+        if (u) {
+          channel = u;
+          break;
+        }
+      }
+    }
 
     const textParts: string[] = [];
-    card.querySelectorAll('h1, span[dir="auto"], li span').forEach((el) => {
+    card.querySelectorAll('h1, span[dir="auto"], div[dir="auto"], li span').forEach((el) => {
+      if (el.closest('.algo-social-actions') || el.closest('.algo-social-overlay')) return;
       const t = (el.textContent || '').trim();
-      if (t.length >= 4 && t.length <= 400 && !textParts.includes(t)) {
+      if (t.length >= 3 && t.length <= 400 && !textParts.includes(t)) {
         textParts.push(t);
       }
     });
@@ -97,7 +190,7 @@ function extractPostMetadata(card: HTMLElement, platform: SocialPlatform): Extra
       }
     });
 
-    const fullText = textParts.join(' ').trim();
+    const fullText = textParts.slice(0, 12).join(' ').trim();
     if (!fullText && !channel) return null;
 
     const rawCardText = (card.textContent || '').toLowerCase();
@@ -265,50 +358,110 @@ function maybeSkipTikTokCard(card: HTMLElement): void {
   }
 }
 
+function maybeSkipInstagramReel(card: HTMLElement): void {
+  if (PLATFORM !== 'instagram' || card.dataset.algoReel !== '1') return;
+  const now = Date.now();
+  if (now - lastReelSkipAt < 1400) return;
+
+  const rect = card.getBoundingClientRect();
+  const isInViewport = rect.top >= -140 && rect.top < window.innerHeight * 0.65;
+  if (!isInViewport) return;
+
+  lastReelSkipAt = now;
+
+  // Try clicking Instagram's next reel button if present
+  const nextBtn = document.querySelector<HTMLElement>(
+    'button[aria-label*="Next" i], div[role="button"][aria-label*="Next" i], svg[aria-label*="Down" i]',
+  );
+  if (nextBtn) {
+    (nextBtn.closest('button, div[role="button"]') as HTMLElement | null)?.click();
+    return;
+  }
+
+  // Fallback: scroll the nearest scrollable ancestor down one Reel height
+  let scroller: HTMLElement | null = card.parentElement;
+  while (scroller && scroller !== document.body) {
+    if (scroller.scrollHeight > scroller.clientHeight + 100) {
+      scroller.scrollBy({ top: Math.max(window.innerHeight * 0.9, rect.height), behavior: 'smooth' });
+      return;
+    }
+    scroller = scroller.parentElement;
+  }
+  window.scrollBy({ top: window.innerHeight * 0.9, behavior: 'smooth' });
+}
+
 function ensureInlineActions(card: HTMLElement, meta: ExtractedPost): void {
   if (!meta.channel || card.querySelector('.algo-social-actions')) return;
+  const isReel = card.dataset.algoReel === '1';
+  if (isReel && getComputedStyle(card).position === 'static') {
+    card.style.position = 'relative';
+  }
+
   const bar = document.createElement('div');
   bar.className = 'algo-social-actions';
-  bar.style.cssText = [
-    'display:flex',
-    'align-items:center',
-    'justify-content:flex-end',
-    'gap:6px',
-    'padding:4px 10px',
-    'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
-    'font-size:11px',
-  ].join(';');
+  bar.style.cssText = isReel
+    ? [
+        'position:absolute',
+        'top:12px',
+        'left:12px',
+        'z-index:45',
+        'display:flex',
+        'align-items:center',
+        'gap:6px',
+        'padding:4px 8px',
+        'background:rgba(247,242,236,0.94)',
+        'border:1px solid #E9E4DE',
+        'border-radius:999px',
+        'box-shadow:0 4px 12px rgba(23,23,23,0.18)',
+        'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+        'font-size:11px',
+      ].join(';')
+    : [
+        'display:flex',
+        'align-items:center',
+        'justify-content:flex-end',
+        'gap:6px',
+        'padding:4px 10px',
+        'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+        'font-size:11px',
+      ].join(';');
 
   const label = document.createElement('span');
   label.textContent = 'ALGO';
-  label.style.cssText = 'color:#64748b;font-weight:700;letter-spacing:0.04em;margin-right:auto;';
+  label.style.cssText = isReel
+    ? 'color:#FF7417;font-weight:800;letter-spacing:0.04em;'
+    : 'color:#77716B;font-weight:700;letter-spacing:0.04em;margin-right:auto;';
 
   const moreBtn = document.createElement('button');
   moreBtn.type = 'button';
-  moreBtn.textContent = `+ More from ${meta.channel.slice(0, 18)}`;
+  moreBtn.textContent = isReel ? '+ More' : `+ More from ${meta.channel.slice(0, 18)}`;
   moreBtn.style.cssText =
-    'border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:999px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600;';
+    'border:1px solid #E9E4DE;background:#FFFFFF;color:#171717;border-radius:999px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600;';
   moreBtn.onclick = (e) => {
     e.preventDefault();
     e.stopPropagation();
     sendSocialFeedback('allow_similar', meta.title, meta.channel);
-    moreBtn.textContent = 'Boosted ✓';
-    moreBtn.style.background = '#dcfce7';
-    moreBtn.style.color = '#166534';
+    moreBtn.textContent = 'Boosted';
+    moreBtn.style.background = '#EAF6EE';
+    moreBtn.style.color = '#1F8A4C';
   };
 
   const neverBtn = document.createElement('button');
   neverBtn.type = 'button';
   neverBtn.textContent = 'Never show';
   neverBtn.style.cssText =
-    'border:1px solid #fecdd3;background:#fff1f2;color:#be123c;border-radius:999px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600;';
+    'border:1px solid rgba(196,61,47,0.3);background:#FDECEC;color:#C43D2F;border-radius:999px;padding:2px 8px;cursor:pointer;font-size:11px;font-weight:600;';
   neverBtn.onclick = (e) => {
     e.preventDefault();
     e.stopPropagation();
     sendSocialFeedback('hide_similar', meta.title, meta.channel);
     pauseMediaIn(card);
-    card.style.display = 'none';
     card.dataset.algoDecision = 'block';
+    if (isReel) {
+      maybeSkipInstagramReel(card);
+    } else {
+      card.style.display = 'none';
+    }
     hiddenCount += 1;
     updateFloatingPill();
   };
@@ -366,29 +519,38 @@ function evaluateCard(card: HTMLElement): void {
   if (blocked) {
     card.dataset.algoDecision = 'block';
     pauseMediaIn(card);
+    const isReel = card.dataset.algoReel === '1';
 
-    if (filterMode === 'hide') {
+    if (filterMode === 'hide' && !isReel) {
       card.style.display = 'none';
       maybeSkipTikTokCard(card);
     } else {
       card.style.display = '';
-      card.style.opacity = '0.2';
+      card.style.opacity = isReel && filterMode === 'hide' ? '0.08' : '0.2';
       card.style.filter = 'grayscale(1)';
-      card.style.position = 'relative';
+      if (getComputedStyle(card).position === 'static') {
+        card.style.position = 'relative';
+      }
+
+      if (isReel && filterMode === 'hide') {
+        maybeSkipInstagramReel(card);
+      }
 
       const overlay = document.createElement('div');
       overlay.className = 'algo-social-overlay';
       overlay.style.cssText = [
         'position:absolute',
-        'top:8px',
-        'left:8px',
-        'right:8px',
-        'z-index:40',
-        'background:rgba(15,23,42,0.92)',
-        'color:#f8fafc',
-        'padding:6px 10px',
-        'border-radius:8px',
-        'font-size:11px',
+        'top:12px',
+        'left:12px',
+        'right:12px',
+        'z-index:50',
+        'background:#F7F2EC',
+        'color:#171717',
+        'border:1px solid #E9E4DE',
+        'box-shadow:0 8px 24px rgba(23,23,23,0.18)',
+        'padding:8px 12px',
+        'border-radius:12px',
+        'font-size:12px',
         'display:flex',
         'justify-content:space-between',
         'align-items:center',
@@ -397,13 +559,31 @@ function evaluateCard(card: HTMLElement): void {
       ].join(';');
 
       const txt = document.createElement('span');
-      txt.textContent = `ALGO filtered • ${reason}`;
+      txt.textContent = `ALGO filtered · ${reason}`;
+
+      const btnGroup = document.createElement('div');
+      btnGroup.style.cssText = 'display:flex;gap:6px;flex-shrink:0;';
+
+      if (isReel) {
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.textContent = 'Next Reel';
+        skipBtn.style.cssText =
+          'background:#FF7417;color:#FFFFFF;border:0;border-radius:999px;padding:4px 10px;cursor:pointer;font-weight:700;font-size:11px;';
+        skipBtn.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          lastReelSkipAt = 0;
+          maybeSkipInstagramReel(card);
+        };
+        btnGroup.appendChild(skipBtn);
+      }
 
       const showBtn = document.createElement('button');
       showBtn.type = 'button';
       showBtn.textContent = 'Show';
       showBtn.style.cssText =
-        'background:#38bdf8;color:#0f172a;border:0;border-radius:5px;padding:3px 8px;cursor:pointer;font-weight:700;font-size:11px;';
+        'background:#FFFFFF;color:#171717;border:1px solid #E9E4DE;border-radius:999px;padding:4px 10px;cursor:pointer;font-weight:600;font-size:11px;';
       showBtn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -412,8 +592,9 @@ function evaluateCard(card: HTMLElement): void {
         card.style.filter = 'none';
         overlay.remove();
       };
+      btnGroup.appendChild(showBtn);
 
-      overlay.append(txt, showBtn);
+      overlay.append(txt, btnGroup);
       card.appendChild(overlay);
     }
   } else {
@@ -463,12 +644,15 @@ function updateFloatingPill(): void {
   const detoxBadge = strictDetox
     ? '<span style="background:#FFF0E4;color:#FF7417;padding:1px 6px;border-radius:999px;font-size:10px;border:1px solid rgba(255,116,23,0.3);">DETOX</span>'
     : '';
-  const verb = filterMode === 'hide' ? 'hidden' : 'dimmed';
+  const surfaceLabel =
+    PLATFORM === 'instagram' && isInstagramReelsRoute() ? 'IG Reels' : PLATFORM_LABEL[PLATFORM];
+  const verb = filterMode === 'hide' ? 'filtered' : 'dimmed';
   pill.innerHTML = `
     <span style="width:8px;height:8px;border-radius:50%;background:#FF7417;display:inline-block;"></span>
-    <span>ALGO &middot; ${PLATFORM_LABEL[PLATFORM]}</span>
+    <span>ALGO &middot; ${surfaceLabel}</span>
     <span style="color:#77716B;">${currentProfile.name}</span>
     ${detoxBadge}
+    <span style="color:#77716B;">${scannedCount} scanned</span>
     <span style="color:#FF7417;">${hiddenCount} ${verb}</span>
   `;
 }
@@ -477,12 +661,13 @@ function scanAllCards(): void {
   if (!PLATFORM) return;
   applyStrictDetoxStyles();
 
-  const cards = document.querySelectorAll<HTMLElement>(getCardSelectors(PLATFORM));
+  const cards = collectCards(PLATFORM);
   let count = 0;
   cards.forEach((card) => {
     evaluateCard(card);
     if (card.dataset.algoDecision === 'block') count += 1;
   });
+  scannedCount = cards.length;
   hiddenCount = count;
   updateFloatingPill();
 }
@@ -546,6 +731,7 @@ if (PLATFORM) {
 
   const observer = new MutationObserver(() => scheduleScan());
   observer.observe(document.documentElement, { childList: true, subtree: true });
+  window.addEventListener('scroll', () => scheduleScan(), { passive: true, capture: true });
 
   // Handle SPA route changes on Instagram, Facebook, and TikTok
   let lastHref = window.location.href;
