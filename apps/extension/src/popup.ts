@@ -801,8 +801,12 @@ document.getElementById('refreshBtn')?.addEventListener('click', () => {
   });
 });
 
-// Initialize
+// Initialize — render immediately from local storage so popup never stalls on Loading
+render();
 detectCurrentTabContext().then((ctx) => {
   pageCtx = ctx;
-  chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }, () => render());
+  render();
+  chrome.runtime.sendMessage({ type: 'ALGO_SYNC_NOW' }, () => {
+    if (!chrome.runtime.lastError) render();
+  });
 });

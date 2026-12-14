@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ALGO — Your Feed. Your Rules.",
-  "version": "8.0.1",
+  "version": "8.0.2",
   "description": "Your Feed. Your Rules. Netflix-style Genre, Language & Region controls with real-time filtering and Detox across YouTube, Instagram, Facebook & TikTok.",
   "icons": {
     "16": "icons/icon16.png",

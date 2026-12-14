@@ -118,16 +118,90 @@ function findInstagramReelContainers(): HTMLElement[] {
   return containers;
 }
 
+function findFacebookVideoContainers(): HTMLElement[] {
+  const anchors = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      'a[href*="/videos/"], a[href*="/watch/?v="], a[href*="/reel/"], video',
+    ),
+  );
+  const containers: HTMLElement[] = [];
+  const seen = new Set<HTMLElement>();
+
+  for (const el of anchors) {
+    if (el.closest('div[role="article"], div[data-pagelet^="FeedUnit"]')) continue;
+    let node: HTMLElement | null = el.parentElement;
+    let best: HTMLElement | null = null;
+    for (let depth = 0; depth < 8 && node; depth += 1) {
+      if (node.tagName === 'MAIN' || node.tagName === 'BODY' || node.tagName === 'HTML') break;
+      const rect = node.getBoundingClientRect();
+      const textLen = (node.textContent || '').trim().length;
+      const videoLinkCount = node.querySelectorAll('a[href*="/videos/"], a[href*="/watch/?v="]').length;
+      if (
+        rect.width >= 180 &&
+        rect.height >= 140 &&
+        rect.height <= window.innerHeight * 1.1 &&
+        textLen >= 8 &&
+        videoLinkCount <= 3
+      ) {
+        best = node;
+      }
+      if (videoLinkCount > 3) break;
+      node = node.parentElement;
+    }
+    if (best && !seen.has(best)) {
+      seen.add(best);
+      containers.push(best);
+    }
+  }
+  return containers;
+}
+
+function findTikTokVideoContainers(): HTMLElement[] {
+  const videos = Array.from(document.querySelectorAll<HTMLVideoElement>('video'));
+  const containers: HTMLElement[] = [];
+  const seen = new Set<HTMLElement>();
+
+  for (const video of videos) {
+    let node: HTMLElement | null = video.parentElement;
+    let best: HTMLElement | null = null;
+    for (let depth = 0; depth < 10 && node; depth += 1) {
+      if (node.tagName === 'MAIN' || node.tagName === 'BODY' || node.tagName === 'HTML') break;
+      const rect = node.getBoundingClientRect();
+      if (rect.height >= 240 && rect.height <= window.innerHeight * 1.3) {
+        best = node;
+      }
+      if (node.querySelectorAll('video').length > 1) break;
+      node = node.parentElement;
+    }
+    const target = best || video.parentElement;
+    if (target && !seen.has(target)) {
+      seen.add(target);
+      containers.push(target);
+    }
+  }
+  return containers;
+}
+
 function collectCards(platform: SocialPlatform): HTMLElement[] {
   const standard = Array.from(document.querySelectorAll<HTMLElement>(getCardSelectors(platform)));
-  if (platform !== 'instagram') return standard;
-
-  const reels = findInstagramReelContainers();
-  if (reels.length === 0) return standard;
-
-  const merged = new Set<HTMLElement>(standard);
-  reels.forEach((r) => merged.add(r));
-  return Array.from(merged);
+  if (platform === 'instagram') {
+    const reels = findInstagramReelContainers();
+    if (reels.length === 0) return standard;
+    const merged = new Set<HTMLElement>(standard);
+    reels.forEach((r) => merged.add(r));
+    return Array.from(merged);
+  }
+  if (platform === 'facebook') {
+    const fbVideos = findFacebookVideoContainers();
+    if (fbVideos.length === 0) return standard;
+    const merged = new Set<HTMLElement>(standard);
+    fbVideos.forEach((c) => merged.add(c));
+    return Array.from(merged);
+  }
+  if (platform === 'tiktok' && standard.length === 0) {
+    return findTikTokVideoContainers();
+  }
+  return standard;
 }
 
 function isPlatformEnabled(): boolean {

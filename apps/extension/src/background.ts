@@ -765,22 +765,40 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
       const target = state.profiles.find((p) => p.profile_id === msg.profileId);
       const remaining = state.profiles.filter((p) => p.profile_id !== msg.profileId);
-      const nextActive =
-        state.activeProfile?.profile_id === msg.profileId ? remaining[0] : state.activeProfile;
+      const deletedWasActive =
+        state.activeProfile?.profile_id === msg.profileId ||
+        state.activeState?.profile_id === msg.profileId;
+      const nextActive = deletedWasActive ? remaining[0] : state.activeProfile;
+      const now = new Date().toISOString();
+      const nextActiveState: ActivePreference | null =
+        deletedWasActive && nextActive
+          ? {
+              user_id: state.activeState?.user_id || nextActive.user_id,
+              profile_id: nextActive.profile_id,
+              previous_profile_id: null,
+              expires_at: null,
+              version: (state.activeState?.version || 1) + 1,
+              source: 'extension',
+              activated_at: now,
+            }
+          : state.activeState;
       const updated: StoredExtensionState = {
         ...state,
         activeProfile: nextActive,
+        activeState: nextActiveState,
         profiles: remaining,
         activityLog: appendActivity(
           state.activityLog,
           'profile_switch',
           `Deleted profile "${target?.name || msg.profileId}"`,
         ),
+        lastSyncAt: now,
       };
       await chrome.storage.local.set(updated);
       mirrorToChromeSync(updated);
       await broadcastToPlatforms(updated);
-      sendResponse({ ok: true, state: updated });
+      const finalState = deletedWasActive ? await refreshLiveYouTubeFeed(updated, true) : updated;
+      sendResponse({ ok: true, state: finalState });
     });
     return true;
   }
