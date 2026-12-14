@@ -1,48 +1,99 @@
-# ALGO — Universal Content Preference & Control Platform
+# ALGO — Your Feed. Your Rules.
 
-**Your Feed. Your Rules.**
+[![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](LICENSE)
+[![Extension: v8.1](https://img.shields.io/badge/Extension-v8.1-FF7417.svg)](#browser-extension-targets)
 
-ALGO is a universal content preference and control platform combining one deterministic preference engine with two day-one consumption modes:
-- **Mode A — In-Place Browser Filtering (`apps/extension`)**: Chrome/Edge Manifest V3 extension that runs `@algo/preferences` locally (< 50 ms) on YouTube desktop with offline cached rules.
-- **Mode B — ALGO Discovery Feed (`apps/web`)**: Standalone responsive React/Vite Web PWA that renders weighted content mixes (e.g. 40% Comedy, 25% Travel, 20% Music, 15% Motivation) on any mobile or desktop browser via official YouTube Data API v3 (with a built-in curated catalog fallback).
+**ALGO** is an open-source content preference and feed-control platform that gives you Netflix-style **Genre × Language × Region** controls, deterministic 7-rank filtering, Hybrid + MMR + UCB1 ranking, Temporary Mode timers, and Strict Detox across desktop and mobile web.
 
-## Monorepo Structure
+---
+
+## Live Demo
+
+> Watch the live Chrome demo recording: **[`docs/media/algo-demo.mp4`](docs/media/algo-demo.mp4)**
+
+### YouTube Home Reranking & 380 px Control Popup (Telugu + Hyderabad)
+![ALGO YouTube and Popup Before and After](docs/media/algo-youtube-popup.png)
+
+### Instagram Reels Live Detection, Filtering & Auto-Skip
+![ALGO Instagram Reels Before and After](docs/media/algo-instagram-reels.png)
+
+---
+
+## Key Features
+
+- **Netflix-Style Genre × Language × Region Controls:** Switch Language (`English`, `Telugu`, `Hindi`, `Tamil`, `Malayalam`, `Kannada`, `Korean`, `Spanish`, `Japanese`, etc.), Region (`Global`, `India`, `Hyderabad`, `Mumbai`, `USA`, `UK`, etc.), and Include/Avoid genre chips (`Rom-Coms`, `Sitcoms`, `Stand-up`, `Drama`, `Thrillers`, `K-Drama`, `Learning`, etc.) to reshape your feed immediately.
+- **7-Rank Deterministic Filter + Hybrid MMR/UCB1 Ranking (`packages/preferences`):** Transparent rule evaluation combined with Intent, Creator Affinity, Freshness, UCB1 Exploration (`Match vs. Discovery` slider), and Maximal Marginal Relevance (MMR) anti-repeat diversity.
+- **Temporary Mode (`chrome.alarms`):** Run a 15 / 30 / 60-minute timed profile with live countdown, pause/resume, and automatic restore.
+- **Expanded Management View (`manager.html`):** Full-page dashboard for **Overview, Feed, Rules, Profiles** (create, activate, rename, duplicate, delete), **Activity** (privacy-conscious, clearable), and **Settings** (Cross-Profile Sync Codes + Factory Reset).
+- **Strict Detox Mode:** Hides Shorts shelves, Reels/Explore clutter, and distracting sidebars.
+- **Cross-Profile Sync Codes:** Transfer profiles, learned creators, and settings across Chrome profiles in one click — no account required.
+
+---
+
+## Browser Extension Targets
+
+Running `pnpm --filter @algo/extension build` produces three ready-to-install targets supporting both desktop and mobile web (`m.youtube.com`, `m.instagram.com`, `m.facebook.com`, `m.tiktok.com`):
+
+| Target Directory | Browsers | Install Method |
+| --- | --- | --- |
+| `apps/extension/dist/` | **Chrome, Edge, Brave** (Desktop) & **Kiwi Browser** (Android) | Load unpacked in `chrome://extensions` (Developer mode ON) or load `.zip` in Kiwi Android. |
+| `apps/extension/dist-firefox/` | **Firefox** (Desktop & Android) | Load via `about:debugging` or package as `.xpi` for Firefox Android / AMO. |
+| `apps/extension/dist-safari/` | **Safari** (iOS, iPadOS & macOS) | Run `bash apps/extension/scripts/convert-safari-xcode.sh` on macOS with Xcode. |
+
+---
+
+## Monorepo Architecture
 
 ```
-algo/
+ALGO/
 ├── apps/
-│   ├── api/              # NestJS REST + SSE backend (auth, profiles, sync, expiry, discovery, classifier)
+│   ├── extension/        # Multi-target MV3 extension (Chrome/Kiwi, Firefox Android, iOS Safari)
 │   ├── web/              # React + Vite + Tailwind Web PWA & ALGO Discovery Feed
-│   └── extension/        # Chrome / Edge Manifest V3 extension + YouTube browser adapter
+│   └── api/              # NestJS REST + SSE backend (profiles, YouTube discovery, AI classifier)
 ├── packages/
+│   ├── preferences/      # Deterministic 7-rank filter + Hybrid/MMR/UCB1 ranking engine
+│   ├── taxonomy/         # Multilingual genre & topic taxonomy
 │   ├── shared/           # Shared TypeScript domain types
-│   ├── taxonomy/         # Versioned 13-category data-driven taxonomy & aliases
 │   ├── validation/       # Shared Zod validation schemas
-│   ├── preferences/      # Pure deterministic 7-rank precedence engine + weighted slot allocator
 │   └── api-client/       # Typed REST + SSE client
-├── infrastructure/       # Docker Compose (Postgres + Redis)
-└── documentation/        # ALGO Master PRD v2.0
+├── docs/
+│   ├── PUBLISHING.md     # Open-source & Chrome/Firefox/Edge/Safari store publishing guide
+│   └── media/            # Demo video & screenshots
+├── LICENSE               # MIT License
+├── PRIVACY.md            # Local-first Privacy Policy (Store-ready)
+└── CONTRIBUTING.md       # Contributor setup & guidelines
 ```
 
-## Quick Start
+---
+
+## Quick Start (Developers)
 
 ```bash
+git clone https://github.com/venu-glitch/ALGO.git
+cd ALGO
 pnpm install
 pnpm build
+pnpm typecheck
 pnpm test
-
-# Terminal 1: Start API (http://localhost:4000)
-pnpm dev:api
-
-# Terminal 2: Start Web PWA (http://localhost:5173)
-pnpm dev:web
-
-# Build Chrome/Edge Extension (load apps/extension/dist unpacked in chrome://extensions)
-pnpm build:extension
 ```
 
-See `.env.example` for optional `DATABASE_URL` (PostgreSQL), `YOUTUBE_API_KEY` (live YouTube Data API v3), and `GEMINI_API_KEY`.
+- Start API (`http://localhost:4000`): `pnpm dev:api`
+- Start Web PWA (`http://localhost:5173`): `pnpm dev:web`
+- Build all 3 extension targets: `pnpm --filter @algo/extension build`
 
-## Capability Boundary
+---
 
-ALGO always stores, syncs, and activates preferences, renders weighted mixes in **ALGO Discovery**, and filters supported browser feeds where permitted. It does **not** rewrite internal ranking algorithms inside third-party native mobile apps; the UI reports exact adapter capability statuses (`filtering_active`, `partially_supported`, `unsupported`).
+## Honest Capability Boundaries
+
+- ALGO renders its own ranked Home grid on YouTube and filters/auto-skips visible browser DOM items on supported websites.
+- ALGO does **not** rewrite private server-side recommendation algorithms or modify native iOS/Android apps.
+- Instagram, Facebook, and TikTok web adapters are **beta** and depend on live platform DOM structure.
+
+---
+
+## Documentation & License
+
+- [Publishing & Open-Source Rollout Guide](docs/PUBLISHING.md)
+- [Privacy Policy](PRIVACY.md)
+- [Contributing Guide](CONTRIBUTING.md)
+- [MIT License](LICENSE)
