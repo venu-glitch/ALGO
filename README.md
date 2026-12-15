@@ -1,9 +1,20 @@
 # ALGO DETOX — Your Feed. Your Rules.
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-orange.svg)](LICENSE)
-[![Extension: v8.2](https://img.shields.io/badge/Extension-v8.2-FF7417.svg)](#browser-extension-targets)
+*Developed by **Devo AI Research Lab***
 
-**ALGO DETOX** is an open-source content preference and feed-control platform that gives you Netflix-style **Genre × Language × Region** controls, **Child-Safe Age-Tier Filtering** (Ages 4–7 / 8–12 / 13–16), a **No AI Videos (AI-Slop Shield)** toggle, deterministic 7-rank filtering, Hybrid + MMR + UCB1 ranking, Temporary Mode timers, and Strict Detox across desktop and mobile web.
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-orange.svg)](LICENSE)
+[![Extension: v8.2.2](https://img.shields.io/badge/Extension-v8.2.2-FF7417.svg)](#browser-extension-targets)
+
+## The Problem
+One curious click on YouTube, Instagram, or TikTok can hijack your feed for weeks. Engagement algorithms optimize for watch time, not your intent — flooding your screen with doomscrolling Shorts/Reels, clickbait, synthetic AI slop, and content that doesn't match your language, mood, or family's age. You can't simply tell platforms what you want to see right now and switch cleanly when your context changes.
+
+## The Solution: ALGO DETOX — Your Feed. Your Rules.
+**ALGO DETOX** is an open-source (**AGPL-3.0**), local-first browser extension developed by **Devo AI Research Lab** that puts you back in charge of your feeds across YouTube, Instagram, Facebook, and TikTok (desktop & mobile web):
+
+- **Netflix-style Genre × Language × Region profiles:** Switch between Study, Comedy, Telugu/Hindi/English regional feeds, or Focus mode in one tap — without waiting weeks to retrain an algorithm.
+- **Child-Safe Mode (Ages 4–7, 8–12, 13–16):** Age-appropriate starter profiles that steer discovery to safe learning/kids content and block Shorts by default for younger kids.
+- **No AI Videos Shield:** Deterministically filters out labeled AI-generated content, generative-tool uploads, and AI slop from your feed.
+- **Strict Detox & Temporary Mode:** Hides Shorts/Reels shelves and auto-restores your profile when your timer ends — all powered locally by a transparent 7-rank preference engine and Hybrid + MMR + UCB1 reranking, with zero tracking.
 
 ---
 
@@ -127,5 +138,6 @@ ALGO separates hard deterministic preference enforcement (7-rank lexicographic p
 
 ## Contact
 
+- **Organization:** Devo AI Research Lab
 - **Email:** [venu@vibesecur.com](mailto:venu@vibesecur.com) (support, research collaboration, and commercial licensing inquiries)
-- **GitHub:** [github.com/venu-glitch/ALGO](https://github.com/venu-glitch/ALGO)
+- **GitHub:** [github.com/venu-glitch/ALGO_DETOX](https://github.com/venu-glitch/ALGO_DETOX)

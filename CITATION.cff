@@ -5,11 +5,12 @@ type: software
 version: "8.2.0"
 date-released: "2026-12-15"
 license: AGPL-3.0-only
-repository-code: "https://github.com/venu-glitch/ALGO"
-url: "https://github.com/venu-glitch/ALGO"
+repository-code: "https://github.com/venu-glitch/ALGO_DETOX"
+url: "https://github.com/venu-glitch/ALGO_DETOX"
 authors:
   - alias: "venu-glitch"
     name: "Venu"
+    affiliation: "Devo AI Research Lab"
     email: "venu@vibesecur.com"
 keywords:
   - recommender-systems
