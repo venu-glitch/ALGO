@@ -4,9 +4,20 @@ import type {
   PreferenceProfile,
 } from '@algo/shared';
 import { classifyMetadataDeterministic, getParentCategorySlug } from '@algo/taxonomy';
+import {
+  CHILD_SAFE_TIER_META,
+  detectAiGeneratedContent,
+  evaluateChildSafeContent,
+} from './safety.js';
 
 export { rankDiscoveryFeed } from './ranking.js';
 export type { RankingOptions } from './ranking.js';
+export {
+  CHILD_SAFE_TIER_META,
+  detectAiGeneratedContent,
+  evaluateChildSafeContent,
+} from './safety.js';
+export type { ChildSafeTierMeta } from './safety.js';
 
 export interface EvaluationOptions {
   excludeConfidenceThreshold?: number;
@@ -126,6 +137,50 @@ export function evaluateContent(
       missing_data: missingData,
       recommended_action: 'hide',
     };
+  }
+
+  // Safety Guardrail A: Child-Safe Age-Tier Filter (when enabled on profile)
+  if (profile.child_safe_age && profile.child_safe_age !== 'off') {
+    const childCheck = evaluateChildSafeContent(
+      profile.child_safe_age,
+      titleText,
+      [...classification.topics, ...classification.subtopics],
+    );
+    if (childCheck.blocked) {
+      return {
+        decision: 'filter',
+        matched_rule: {
+          rank: 3,
+          rule_type: 'child_safe_filter',
+          matched_value: `Child-Safe (${childCheck.tierLabel}): ${childCheck.matchedSignal}`,
+          explanation: `Blocked by Child-Safe (${childCheck.tierLabel}) filter ("${childCheck.matchedSignal}").`,
+        },
+        score: -95,
+        confidence: 0.97,
+        missing_data: missingData,
+        recommended_action: 'hide',
+      };
+    }
+  }
+
+  // Safety Guardrail B: No AI Videos (AI-slop & synthetic-content blocker)
+  if (profile.block_ai_content) {
+    const aiCheck = detectAiGeneratedContent(titleText);
+    if (aiCheck.isAi) {
+      return {
+        decision: 'filter',
+        matched_rule: {
+          rank: 3,
+          rule_type: 'ai_content_filter',
+          matched_value: `No AI Videos (${aiCheck.matchedSignal})`,
+          explanation: `Blocked AI-generated / synthetic video signal ("${aiCheck.matchedSignal}").`,
+        },
+        score: -92,
+        confidence: 0.96,
+        missing_data: missingData,
+        recommended_action: 'hide',
+      };
+    }
   }
 
   // Rank 3: Keyword Exclude (deterministic on permitted metadata)

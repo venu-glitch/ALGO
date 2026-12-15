@@ -1,4 +1,10 @@
-import type { ActivePreference, BanditStat, DiscoveryItem, PreferenceProfile } from '@algo/shared';
+import type {
+  ActivePreference,
+  BanditStat,
+  ChildSafeAgeTier,
+  DiscoveryItem,
+  PreferenceProfile,
+} from '@algo/shared';
 import {
   buildStandaloneActiveState,
   buildStandaloneStarterProfiles,
@@ -186,6 +192,18 @@ async function getStored(): Promise<StoredExtensionState> {
       activityLog,
       syncSource,
     });
+  } else {
+    // Ensure upgrading users automatically receive newly added Child-Safe starter profiles
+    const starters = buildStandaloneStarterProfiles().filter((p) =>
+      p.profile_id.startsWith('standalone_kids_') || p.profile_id.startsWith('standalone_teen_'),
+    );
+    const missing = starters.filter(
+      (sp) => !profiles.some((existing) => existing.profile_id === sp.profile_id),
+    );
+    if (missing.length > 0) {
+      profiles = [...profiles, ...missing];
+      await chrome.storage.local.set({ profiles });
+    }
   }
 
   return {
@@ -589,6 +607,56 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         state.activityLog,
         'rule_update',
         `Updated ${updatedProfile.name}: ${nextLang} · ${nextPlace}`,
+      );
+      const updated: StoredExtensionState = {
+        ...state,
+        activeProfile: updatedProfile,
+        activeState: updatedState,
+        profiles: updatedProfiles,
+        activityLog,
+        lastSyncAt: new Date().toISOString(),
+      };
+      await chrome.storage.local.set(updated);
+      mirrorToChromeSync(updated);
+      await broadcastToPlatforms(updated);
+      const refreshed = await refreshLiveYouTubeFeed(updated, true);
+      sendResponse({ ok: true, state: refreshed });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_SET_SAFETY_CONTROLS') {
+    getStored().then(async (state) => {
+      if (!state.activeProfile) {
+        sendResponse({ ok: false });
+        return;
+      }
+      const validTiers: ChildSafeAgeTier[] = ['off', 'kids_4_7', 'kids_8_12', 'teen_13_16'];
+      const nextAge: ChildSafeAgeTier = validTiers.includes(msg.childSafeAge)
+        ? msg.childSafeAge
+        : state.activeProfile.child_safe_age || 'off';
+      const nextBlockAi: boolean =
+        typeof msg.blockAiContent === 'boolean'
+          ? msg.blockAiContent
+          : Boolean(state.activeProfile.block_ai_content);
+
+      const updatedProfile: PreferenceProfile = {
+        ...state.activeProfile,
+        child_safe_age: nextAge,
+        block_ai_content: nextBlockAi,
+        updated_at: new Date().toISOString(),
+      };
+      const updatedProfiles = state.profiles.map((p) =>
+        p.profile_id === updatedProfile.profile_id ? updatedProfile : p,
+      );
+      const nextVersion = (state.activeState?.version ?? 1) + 1;
+      const updatedState: ActivePreference = state.activeState
+        ? { ...state.activeState, version: nextVersion, activated_at: new Date().toISOString() }
+        : buildStandaloneActiveState(updatedProfile.profile_id);
+      const activityLog = appendActivity(
+        state.activityLog,
+        'rule_update',
+        `Safety updated (${updatedProfile.name}): Child-Safe=${nextAge}, No-AI=${nextBlockAi ? 'ON' : 'OFF'}`,
       );
       const updated: StoredExtensionState = {
         ...state,

@@ -76,4 +76,19 @@ describe('youtube-live-fetcher (Netflix-style Genre x Language x Region)', () =>
     expect(items[1].videoId).toBe('def456UVW');
     expect(items[1].duration).toBe('10:05');
   });
+
+  it('includes Child-Safe age starter profiles and steers queries toward age-appropriate content', () => {
+    const profiles = buildStandaloneStarterProfiles();
+    const kids47 = profiles.find((p) => p.profile_id === 'standalone_kids_4_7');
+    const kids812 = profiles.find((p) => p.profile_id === 'standalone_kids_8_12');
+    const teen = profiles.find((p) => p.profile_id === 'standalone_teen_13_16');
+
+    expect(kids47?.child_safe_age).toBe('kids_4_7');
+    expect(kids47?.block_ai_content).toBe(true);
+    expect(kids812?.child_safe_age).toBe('kids_8_12');
+    expect(teen?.child_safe_age).toBe('teen_13_16');
+
+    const kidsQueries = buildQueriesForProfile(kids47!);
+    expect(kidsQueries[0].toLowerCase()).toContain('for kids');
+  });
 });

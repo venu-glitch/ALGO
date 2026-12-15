@@ -1,4 +1,4 @@
-import { evaluateCardMetadata, rankDiscoveryFeed } from '@algo/preferences';
+import { CHILD_SAFE_TIER_META, evaluateCardMetadata, rankDiscoveryFeed } from '@algo/preferences';
 import type { BanditStat, DiscoveryItem, PreferenceProfile } from '@algo/shared';
 
 interface RawYouTubeVideo {
@@ -20,8 +20,14 @@ const CACHE_TTL_MS = 3 * 60 * 1000; // 3 minutes
 export function buildQueriesForProfile(profile: PreferenceProfile): string[] {
   const lang = (profile.languages || []).find((l) => l && l !== 'Any') || '';
   const place = (profile.geography || []).find((g) => g && g !== 'Global') || '';
+  const childTier =
+    profile.child_safe_age && profile.child_safe_age !== 'off'
+      ? CHILD_SAFE_TIER_META[profile.child_safe_age]
+      : null;
+
   const genres = Array.from(
     new Set([
+      ...(childTier ? childTier.discoveryBoostKeywords : []),
       ...(profile.include_rules?.subcategories || []),
       ...(profile.include_rules?.keywords || []),
     ]),
@@ -30,19 +36,33 @@ export function buildQueriesForProfile(profile: PreferenceProfile): string[] {
     .filter(Boolean);
 
   const primaryGenres = genres.length > 0 ? genres.slice(0, 3) : [profile.name || 'entertainment'];
+  const ageQualifier =
+    profile.child_safe_age === 'kids_4_7'
+      ? 'for kids'
+      : profile.child_safe_age === 'kids_8_12'
+        ? 'kids educational'
+        : profile.child_safe_age === 'teen_13_16'
+          ? 'clean'
+          : '';
   const queries: string[] = [];
 
-  // Primary query combining language + region + top genres
-  const combined = [lang, place, primaryGenres.slice(0, 2).join(' ')].filter(Boolean).join(' ').trim();
+  // Primary query combining language + region + top genres (+ age qualifier when Child-Safe is active)
+  const combined = [lang, place, primaryGenres.slice(0, 2).join(' '), ageQualifier]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
   if (combined) queries.push(combined);
 
   // Secondary query for diversity across additional selected genres
   if (primaryGenres.length >= 2) {
-    const second = [lang, place, primaryGenres[1], 'best'].filter(Boolean).join(' ').trim();
+    const second = [lang, place, primaryGenres[1], ageQualifier || 'best']
+      .filter(Boolean)
+      .join(' ')
+      .trim();
     if (second && !queries.includes(second)) queries.push(second);
   }
   if (primaryGenres.length >= 3) {
-    const third = [lang, primaryGenres[2], place].filter(Boolean).join(' ').trim();
+    const third = [lang, primaryGenres[2], place, ageQualifier].filter(Boolean).join(' ').trim();
     if (third && !queries.includes(third)) queries.push(third);
   }
 
@@ -142,7 +162,7 @@ export async function fetchAndRankLiveYouTubeFeed(
   const limit = opts.limit ?? 16;
   const exploreRatio = opts.exploreRatio ?? 0.2;
   const queries = buildQueriesForProfile(profile);
-  const cacheKey = `${profile.profile_id}|${queries.join('||')}|${exploreRatio}|${(profile.exclude_rules?.categories || []).join(',')}|${(profile.exclude_rules?.keywords || []).join(',')}`;
+  const cacheKey = `${profile.profile_id}|${queries.join('||')}|${exploreRatio}|${profile.child_safe_age || 'off'}|${profile.block_ai_content ? 'noai' : 'ai'}|${(profile.exclude_rules?.categories || []).join(',')}|${(profile.exclude_rules?.keywords || []).join(',')}`;
 
   if (!opts.forceRefresh) {
     const cached = feedCache.get(cacheKey);

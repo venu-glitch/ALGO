@@ -1,4 +1,5 @@
-import type { ActivePreference, PreferenceProfile } from '@algo/shared';
+import { CHILD_SAFE_TIER_META } from '@algo/preferences';
+import type { ActivePreference, ChildSafeAgeTier, PreferenceProfile } from '@algo/shared';
 import {
   AVOID_TOPIC_PRESETS,
   LANGUAGE_OPTIONS,
@@ -333,6 +334,38 @@ async function render(): Promise<void> {
       `;
     }
 
+    const childSafeAge: ChildSafeAgeTier = activeProfile.child_safe_age || 'off';
+    const blockAiContent = Boolean(activeProfile.block_ai_content);
+    const childSafeOpts = (['off', 'kids_4_7', 'kids_8_12', 'teen_13_16'] as ChildSafeAgeTier[])
+      .map(
+        (tier) =>
+          `<option value="${tier}" ${tier === childSafeAge ? 'selected' : ''}>${escapeHtml(CHILD_SAFE_TIER_META[tier].label)}</option>`,
+      )
+      .join('');
+
+    const safetyCardHtml = `
+      <section class="algo-card-white" aria-label="Child-Safe and No AI Videos">
+        <div class="section-head">
+          <span class="section-title">Safety &amp; AI Shield</span>
+          <span class="section-helper">Child-Safe &amp; No AI</span>
+        </div>
+        <div style="margin-bottom:8px;">
+          <label for="childSafeSelect" class="section-helper" style="display:block;margin-bottom:3px;">Child-Safe Age Filter</label>
+          <select id="childSafeSelect" class="algo-select">${childSafeOpts}</select>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--algo-divider);">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--algo-text);">No AI Videos</div>
+            <div class="section-helper">Blocks AI slop, Sora/Midjourney &amp; synthetic voices</div>
+          </div>
+          <label class="algo-switch" aria-label="Toggle No AI Videos">
+            <input type="checkbox" id="blockAiToggle" ${blockAiContent ? 'checked' : ''} />
+            <span class="algo-slider"></span>
+          </label>
+        </div>
+      </section>
+    `;
+
     tabContentHtml = `
       <section class="algo-card-white" aria-label="Language and region">
         <div class="section-head">
@@ -350,6 +383,8 @@ async function render(): Promise<void> {
           </div>
         </div>
       </section>
+
+      ${safetyCardHtml}
 
       <section class="algo-card-white" aria-label="Include topics">
         <div class="section-head">
@@ -586,6 +621,33 @@ async function render(): Promise<void> {
   };
   langSelect?.addEventListener('change', handleLangPlace);
   placeSelect?.addEventListener('change', handleLangPlace);
+
+  // Child-Safe Age Filter & No AI Videos shield
+  const childSafeSelect = document.getElementById('childSafeSelect') as HTMLSelectElement | null;
+  const blockAiToggle = document.getElementById('blockAiToggle') as HTMLInputElement | null;
+  const handleSafetyUpdate = () => {
+    const nextAge = (childSafeSelect?.value || 'off') as ChildSafeAgeTier;
+    const nextBlockAi = Boolean(blockAiToggle?.checked);
+    isBusy = true;
+    render();
+    chrome.runtime.sendMessage(
+      {
+        type: 'ALGO_SET_SAFETY_CONTROLS',
+        childSafeAge: nextAge,
+        blockAiContent: nextBlockAi,
+      },
+      () => {
+        isBusy = false;
+        const parts: string[] = [];
+        if (nextAge !== 'off') parts.push(`Child-Safe: ${CHILD_SAFE_TIER_META[nextAge].shortLabel}`);
+        if (nextBlockAi) parts.push('No AI Videos ON');
+        showToast(parts.length > 0 ? parts.join(' · ') : 'Safety filters updated');
+        render();
+      },
+    );
+  };
+  childSafeSelect?.addEventListener('change', handleSafetyUpdate);
+  blockAiToggle?.addEventListener('change', handleSafetyUpdate);
 
   // Include / Avoid chips
   const saveRules = (nextInclude: string[], nextAvoid: string[], msg: string) => {

@@ -53,6 +53,8 @@ export interface RuleSet {
   creators: string[];
 }
 
+export type ChildSafeAgeTier = 'off' | 'kids_4_7' | 'kids_8_12' | 'teen_13_16';
+
 export interface PreferenceProfile {
   profile_id: string;
   user_id: string;
@@ -65,6 +67,8 @@ export interface PreferenceProfile {
   languages: string[];
   geography: string[];
   default_duration_min: number | null;
+  child_safe_age?: ChildSafeAgeTier;
+  block_ai_content?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -115,6 +119,8 @@ export interface MatchedRule {
   rule_type:
     | 'creator_allow'
     | 'creator_exclude'
+    | 'child_safe_filter'
+    | 'ai_content_filter'
     | 'keyword_exclude'
     | 'subcategory_allow'
     | 'subcategory_exclude'

@@ -16,6 +16,8 @@ export const createProfileSchema = z.object({
   languages: z.array(z.string().trim().min(2).max(12)).default(['en']),
   geography: z.array(z.string().trim().min(2).max(60)).default([]),
   default_duration_min: z.number().int().min(1).max(1440).nullable().optional(),
+  child_safe_age: z.enum(['off', 'kids_4_7', 'kids_8_12', 'teen_13_16']).optional(),
+  block_ai_content: z.boolean().optional(),
 });
 
 export const updateProfileSchema = createProfileSchema.partial();

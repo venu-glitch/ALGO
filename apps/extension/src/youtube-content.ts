@@ -1,4 +1,4 @@
-import { evaluateCardMetadata } from '@algo/preferences';
+import { CHILD_SAFE_TIER_META, evaluateCardMetadata } from '@algo/preferences';
 import type { ActivePreference, DiscoveryItem, PreferenceProfile } from '@algo/shared';
 
 const CARD_SELECTORS = [
@@ -201,7 +201,7 @@ function renderNativeHomeFeed(): void {
   const textColor = dark ? '#f1f1f1' : '#0f0f0f';
   const mutedBg = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)';
 
-  const renderKey = `${currentProfile!.profile_id}:${currentState?.version ?? 0}:${discoveryItems
+  const renderKey = `${currentProfile!.profile_id}:${currentState?.version ?? 0}:${currentProfile!.child_safe_age || 'off'}:${currentProfile!.block_ai_content ? 'noai' : 'ai'}:${discoveryItems
     .map((i) => i.video_id)
     .join(',')}:${dark}`;
 
@@ -229,6 +229,13 @@ function renderNativeHomeFeed(): void {
 
   const left = document.createElement('div');
   left.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
+  const childBadge =
+    currentProfile!.child_safe_age && currentProfile!.child_safe_age !== 'off'
+      ? `<span style="background:#FF7417;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;">Child-Safe · ${CHILD_SAFE_TIER_META[currentProfile!.child_safe_age].shortLabel}</span>`
+      : '';
+  const noAiBadge = currentProfile!.block_ai_content
+    ? `<span style="background:#171717;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;">No AI Videos</span>`
+    : '';
   left.innerHTML = `
     <span style="display:inline-flex;align-items:center;gap:6px;background:${dark ? '#fff' : '#0f0f0f'};color:${dark ? '#0f0f0f' : '#fff'};padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;">
       <span style="width:7px;height:7px;border-radius:999px;background:#10b981;display:inline-block;"></span>
@@ -237,6 +244,8 @@ function renderNativeHomeFeed(): void {
     <span style="background:${mutedBg};padding:6px 12px;border-radius:8px;font-size:13px;font-weight:500;">
       ${lang} &bull; ${place}
     </span>
+    ${childBadge}
+    ${noAiBadge}
   `;
   header.appendChild(left);
 
@@ -554,11 +563,18 @@ function scanYouTubeShorts(): void {
       }
 
       const { evaluation } = evaluateCardMetadata(currentProfile, meta);
-      const shouldFilter = evaluation.decision === 'filter' || strictDetox;
+      const childTierMeta =
+        currentProfile.child_safe_age && currentProfile.child_safe_age !== 'off'
+          ? CHILD_SAFE_TIER_META[currentProfile.child_safe_age]
+          : null;
+      const childBlocksShorts = Boolean(childTierMeta?.blockShortsByDefault);
+      const shouldFilter = evaluation.decision === 'filter' || strictDetox || childBlocksShorts;
       const reasonText =
         evaluation.decision === 'filter'
           ? `Rank ${evaluation.matched_rule.rank}: ${evaluation.matched_rule.matched_value}`
-          : 'Strict Detox active (Shorts blocked)';
+          : childBlocksShorts && childTierMeta
+            ? `Child-Safe (${childTierMeta.shortLabel}): Shorts blocked`
+            : 'Strict Detox active (Shorts blocked)';
 
       const video = shortEl.querySelector<HTMLVideoElement>('video');
       const filterKey = `${currentPath}:${shouldFilter ? '1' : '0'}:${reasonText}:${meta.title.slice(0, 40)}`;
