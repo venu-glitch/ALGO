@@ -255,8 +255,10 @@ async function broadcastToPlatforms(state: StoredExtensionState): Promise<void> 
   const tabs = await chrome.tabs.query({ url: SUPPORTED_PLATFORM_URLS });
   for (const tab of tabs) {
     if (tab.id) {
+      const tabId = tab.id;
+      const tabUrl = tab.url || '';
       chrome.tabs
-        .sendMessage(tab.id, {
+        .sendMessage(tabId, {
           type: 'ALGO_PROFILE_UPDATED',
           activeProfile: state.activeProfile,
           activeState: state.activeState,
@@ -267,7 +269,15 @@ async function broadcastToPlatforms(state: StoredExtensionState): Promise<void> 
           enabledPlatforms: state.enabledPlatforms,
           apiBase: state.apiBase,
         })
-        .catch(() => {});
+        .catch(() => {
+          // If a Home feed tab was open before an extension reload, its old content script is orphaned.
+          // Reload only Home tabs (never interrupt active /watch or /shorts playback).
+          const isHomeTab =
+            /^https:\/\/(www|m)\.youtube\.com\/(\?.*)?$/.test(tabUrl);
+          if (isHomeTab) {
+            chrome.tabs.reload(tabId).catch(() => {});
+          }
+        });
     }
   }
 }

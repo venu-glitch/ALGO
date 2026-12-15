@@ -153,10 +153,21 @@ async function render(): Promise<void> {
     ]),
   );
 
+  const childSafeAge: ChildSafeAgeTier = activeProfile.child_safe_age || 'off';
+  const blockAiContent = Boolean(activeProfile.block_ai_content);
+  const childSafeOpts = (['off', 'kids_4_7', 'kids_8_12', 'teen_13_16'] as ChildSafeAgeTier[])
+    .map(
+      (tier) =>
+        `<option value="${tier}" ${tier === childSafeAge ? 'selected' : ''}>${tier === 'off' ? 'Child-Safe: Off' : escapeHtml(CHILD_SAFE_TIER_META[tier].label)}</option>`,
+    )
+    .join('');
+
   const summaryParts = [
     langValue !== 'Any' ? langValue : null,
     placeValue !== 'Global' ? placeValue : null,
-    ...includeTopics.slice(0, 3).map(titleCaseTopic),
+    childSafeAge !== 'off' ? CHILD_SAFE_TIER_META[childSafeAge].shortLabel : null,
+    blockAiContent ? 'No AI' : null,
+    ...includeTopics.slice(0, 2).map(titleCaseTopic),
   ].filter(Boolean);
   const topicSummary = summaryParts.length > 0 ? summaryParts.join(' · ') : 'No topics selected yet';
 
@@ -189,21 +200,33 @@ async function render(): Promise<void> {
     ? `<div id="algoToast" class="algo-toast" role="status" aria-live="polite">${escapeHtml(toastText)}</div>`
     : '';
 
+  const reloadBtnHtml =
+    pageCtx.supported && !pageCtx.scriptReady && !isBusy
+      ? `<button type="button" id="reloadTabBtn" style="margin-left:auto;border:1px solid var(--algo-border);background:#fff;color:var(--algo-orange);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;cursor:pointer;">Reload tab</button>`
+      : '';
+
   const activeCardHtml = `
-    <section class="algo-card profile-card" aria-label="Active profile">
-      <div class="profile-icon" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-        </svg>
-      </div>
-      <div style="min-width:0;flex:1;">
-        <div style="font-size:11px;font-weight:600;color:var(--algo-muted);text-transform:uppercase;letter-spacing:0.04em;">Active profile</div>
-        <div style="font-size:16px;font-weight:700;color:var(--algo-text);margin-top:1px;">${escapeHtml(activeProfile.name)}</div>
-        <div style="font-size:12px;color:var(--algo-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(topicSummary)}</div>
-        <div style="display:flex;align-items:center;gap:6px;margin-top:7px;font-size:11px;font-weight:600;color:var(--algo-text);">
-          <span class="algo-status-dot ${statusDot}" aria-hidden="true"></span>
-          <span>${escapeHtml(statusLabel)}</span>
+    <section class="algo-card" aria-label="Active profile" style="display:flex;flex-direction:column;gap:10px;">
+      <div style="display:flex;align-items:flex-start;gap:12px;">
+        <div class="profile-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
         </div>
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:11px;font-weight:600;color:var(--algo-muted);text-transform:uppercase;letter-spacing:0.04em;">Active profile</div>
+          <div style="font-size:16px;font-weight:700;color:var(--algo-text);margin-top:1px;">${escapeHtml(activeProfile.name)}</div>
+          <div style="font-size:12px;color:var(--algo-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(topicSummary)}</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:7px;font-size:11px;font-weight:600;color:var(--algo-text);">
+            <span class="algo-status-dot ${statusDot}" aria-hidden="true"></span>
+            <span>${escapeHtml(statusLabel)}</span>
+            ${reloadBtnHtml}
+          </div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;padding-top:9px;border-top:1px solid var(--algo-divider);">
+        <select id="childSafeSelect" class="algo-select" aria-label="Child-Safe Age Filter" style="flex:1;padding:6px 8px;font-size:12px;font-weight:600;background:#fff;border-color:${childSafeAge !== 'off' ? 'var(--algo-orange)' : 'var(--algo-border)'};">${childSafeOpts}</select>
+        <button type="button" id="blockAiBtn" aria-pressed="${blockAiContent}" title="Block AI-generated videos, Sora/Midjourney & AI slop" style="flex-shrink:0;padding:6px 11px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${blockAiContent ? 'var(--algo-orange)' : 'var(--algo-border)'};background:${blockAiContent ? 'var(--algo-orange)' : '#fff'};color:${blockAiContent ? '#fff' : 'var(--algo-text)'};">No AI ${blockAiContent ? 'ON' : 'OFF'}</button>
       </div>
     </section>
   `;
@@ -334,38 +357,6 @@ async function render(): Promise<void> {
       `;
     }
 
-    const childSafeAge: ChildSafeAgeTier = activeProfile.child_safe_age || 'off';
-    const blockAiContent = Boolean(activeProfile.block_ai_content);
-    const childSafeOpts = (['off', 'kids_4_7', 'kids_8_12', 'teen_13_16'] as ChildSafeAgeTier[])
-      .map(
-        (tier) =>
-          `<option value="${tier}" ${tier === childSafeAge ? 'selected' : ''}>${escapeHtml(CHILD_SAFE_TIER_META[tier].label)}</option>`,
-      )
-      .join('');
-
-    const safetyCardHtml = `
-      <section class="algo-card-white" aria-label="Child-Safe and No AI Videos">
-        <div class="section-head">
-          <span class="section-title">Safety &amp; AI Shield</span>
-          <span class="section-helper">Child-Safe &amp; No AI</span>
-        </div>
-        <div style="margin-bottom:8px;">
-          <label for="childSafeSelect" class="section-helper" style="display:block;margin-bottom:3px;">Child-Safe Age Filter</label>
-          <select id="childSafeSelect" class="algo-select">${childSafeOpts}</select>
-        </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid var(--algo-divider);">
-          <div>
-            <div style="font-size:12px;font-weight:700;color:var(--algo-text);">No AI Videos</div>
-            <div class="section-helper">Blocks AI slop, Sora/Midjourney &amp; synthetic voices</div>
-          </div>
-          <label class="algo-switch" aria-label="Toggle No AI Videos">
-            <input type="checkbox" id="blockAiToggle" ${blockAiContent ? 'checked' : ''} />
-            <span class="algo-slider"></span>
-          </label>
-        </div>
-      </section>
-    `;
-
     tabContentHtml = `
       <section class="algo-card-white" aria-label="Language and region">
         <div class="section-head">
@@ -383,8 +374,6 @@ async function render(): Promise<void> {
           </div>
         </div>
       </section>
-
-      ${safetyCardHtml}
 
       <section class="algo-card-white" aria-label="Include topics">
         <div class="section-head">
@@ -622,12 +611,22 @@ async function render(): Promise<void> {
   langSelect?.addEventListener('change', handleLangPlace);
   placeSelect?.addEventListener('change', handleLangPlace);
 
-  // Child-Safe Age Filter & No AI Videos shield
+  // Reload orphaned tab button (when tab was opened before extension reload)
+  document.getElementById('reloadTabBtn')?.addEventListener('click', () => {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      const tabId = tabs[0]?.id;
+      if (tabId) {
+        chrome.tabs.reload(tabId);
+        showToast('Reloading tab to activate filters…');
+        setTimeout(() => void render(), 1500);
+      }
+    });
+  });
+
+  // Child-Safe Age Filter & No AI Videos shield (located directly in Active Profile card)
   const childSafeSelect = document.getElementById('childSafeSelect') as HTMLSelectElement | null;
-  const blockAiToggle = document.getElementById('blockAiToggle') as HTMLInputElement | null;
-  const handleSafetyUpdate = () => {
-    const nextAge = (childSafeSelect?.value || 'off') as ChildSafeAgeTier;
-    const nextBlockAi = Boolean(blockAiToggle?.checked);
+  const blockAiBtn = document.getElementById('blockAiBtn') as HTMLButtonElement | null;
+  const sendSafetyUpdate = (nextAge: ChildSafeAgeTier, nextBlockAi: boolean) => {
     isBusy = true;
     render();
     chrome.runtime.sendMessage(
@@ -640,14 +639,20 @@ async function render(): Promise<void> {
         isBusy = false;
         const parts: string[] = [];
         if (nextAge !== 'off') parts.push(`Child-Safe: ${CHILD_SAFE_TIER_META[nextAge].shortLabel}`);
-        if (nextBlockAi) parts.push('No AI Videos ON');
-        showToast(parts.length > 0 ? parts.join(' · ') : 'Safety filters updated');
-        render();
+        if (nextBlockAi) parts.push('No AI ON');
+        showToast(parts.length > 0 ? `${parts.join(' · ')} applied` : 'Safety filters updated');
+        void render();
       },
     );
   };
-  childSafeSelect?.addEventListener('change', handleSafetyUpdate);
-  blockAiToggle?.addEventListener('change', handleSafetyUpdate);
+  childSafeSelect?.addEventListener('change', () => {
+    const nextAge = (childSafeSelect.value || 'off') as ChildSafeAgeTier;
+    sendSafetyUpdate(nextAge, Boolean(activeProfile.block_ai_content));
+  });
+  blockAiBtn?.addEventListener('click', () => {
+    const currentAge = (childSafeSelect?.value || activeProfile.child_safe_age || 'off') as ChildSafeAgeTier;
+    sendSafetyUpdate(currentAge, !activeProfile.block_ai_content);
+  });
 
   // Include / Avoid chips
   const saveRules = (nextInclude: string[], nextAvoid: string[], msg: string) => {

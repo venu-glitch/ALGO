@@ -25,12 +25,20 @@ export function buildQueriesForProfile(profile: PreferenceProfile): string[] {
       ? CHILD_SAFE_TIER_META[profile.child_safe_age]
       : null;
 
+  // Under strict Child-Safe tiers (4-7, 8-12), isolate discovery strictly to age-safe keywords
+  // so an adult profile's genres (e.g. standup/comedy movie scenes) never leak into kids search queries.
+  const isStrictKidsTier =
+    profile.child_safe_age === 'kids_4_7' || profile.child_safe_age === 'kids_8_12';
   const genres = Array.from(
-    new Set([
-      ...(childTier ? childTier.discoveryBoostKeywords : []),
-      ...(profile.include_rules?.subcategories || []),
-      ...(profile.include_rules?.keywords || []),
-    ]),
+    new Set(
+      isStrictKidsTier && childTier
+        ? [...childTier.discoveryBoostKeywords]
+        : [
+            ...(childTier ? childTier.discoveryBoostKeywords : []),
+            ...(profile.include_rules?.subcategories || []),
+            ...(profile.include_rules?.keywords || []),
+          ],
+    ),
   )
     .map((g) => g.replace(/_/g, ' ').trim())
     .filter(Boolean);
