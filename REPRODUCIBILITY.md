@@ -25,7 +25,7 @@ pnpm test
 
 Expected results:
 - All 6 workspace packages (`@algo/shared`, `@algo/validation`, `@algo/api-client`, `@algo/taxonomy`, `@algo/preferences`, `@algo/eval`) and 3 apps (`apps/api`, `apps/web`, `apps/extension`) compile with zero errors.
-- All **26 unit & benchmark invariant tests** pass via Vitest.
+- All **33 unit, safety & benchmark invariant tests** pass via Vitest.
 
 ---
 
@@ -37,7 +37,7 @@ pnpm bench
 pnpm bench:export
 ```
 
-This runs `packages/eval/dist/cli.js` against the labeled dataset in `packages/eval/src/dataset.ts` (**6 multilingual Genre × Language × Region scenarios, 312 labeled candidates across 7 languages**) and prints:
+This runs `packages/eval/dist/cli.js` against the labeled dataset in `packages/eval/src/dataset.ts` (**7 scenarios — 6 multilingual Genre × Language × Region scenarios plus 1 Child-Safe Ages 4–7 + No AI Videos Shield scenario — totaling 364 labeled candidates across 7 languages**) and prints:
 
 1. **Table 1 — Ranking & Filtering Ablation Study (`k = 10`):** `A0` (Raw) through `A3` (Full ALGO) across Rule Compliance %, NDCG@10, ILD@10, Unique Creators@10 %, Creator Gini, and Latency p50/p95.
 2. **Table 2 — Paired Bootstrap Significance Tests:** 2,000 deterministic seeded resamples computing 95% confidence intervals and two-sided \(p\)-values for `A3 vs A0`, `A3 vs A1`, and `A3 vs A2`.

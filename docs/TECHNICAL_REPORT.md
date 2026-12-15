@@ -1,6 +1,6 @@
-# ALGO: Client-Side Scrutable Preference Enforcement and Hybrid Multilingual Reranking Across Social Feeds
+# ALGO DETOX: Client-Side Scrutable Preference Enforcement, Child-Safe & No-AI Filtering, and Hybrid Multilingual Reranking Across Social Feeds
 
-**Technical Report · Version 8.1.0**  
+**Technical Report · Version 8.2.0**  
 **Repository:** https://github.com/venu-glitch/ALGO  
 **License:** AGPL-3.0
 
@@ -31,6 +31,8 @@ Implemented in `packages/preferences/src/index.ts` (`evaluateCardMetadata`), Sta
 | :---: | :--- | :---: | :--- |
 | **1** | Explicit Creator / Item Allow (`include_rules.creators`) | `allow` | User's direct allowlist overrides broad topic exclusions. |
 | **2** | Explicit Creator / Item Exclude (`exclude_rules.creators`) | `filter` | Hard creator block ("Never show") overrides genre includes. |
+| **3a** | Child-Safe Age-Tier Guardrail (`child_safe_age`: `kids_4_7` / `kids_8_12` / `teen_13_16`) | `filter` | Enforces graduated age-appropriate safety rules and auto-blocks YouTube Shorts for ages 4–12 while honoring Rank-1 parent-whitelisted creators. |
+| **3b** | No AI Videos Guardrail (`block_ai_content`) | `filter` | Deterministically blocks synthetic-content disclosures, generative video/audio tools (`Sora`, `Midjourney`, `Runway`, `Kling`, `ElevenLabs`, `Suno`), and `#aislop` metadata signals. |
 | **3** | Explicit Keyword Exclude (`exclude_rules.keywords`) | `filter` | Blocks specific terms/hashtags regardless of broad category. |
 | **4** | Subcategory Explicit Allow (`include_rules.subcategories`) | `allow` | Fine-grained genre allow overrides parent-category exclusions. |
 | **5** | Subcategory Explicit Exclude (`exclude_rules.subcategories`) | `filter` | Blocks unwanted sub-genres while keeping sibling sub-genres. |
@@ -118,25 +120,25 @@ A central engineering honesty principle of ALGO is distinguishing **ALGO-owned f
 
 To make ALGO's core filtering, ranking, and multilingual classification claims reproducible, `packages/eval` implements a deterministic offline benchmark runnable via `pnpm bench` and exportable to Hugging Face / Zenodo JSONL format via `pnpm bench:export` (documented in `packages/eval/DATASET_CARD.md`).
 
-> **Methodological Caveat:** The bundled v1 dataset (`packages/eval/src/dataset.ts`) is an **offline, hand-labeled synthetic stress-test benchmark** (**6 multilingual Genre × Language × Region scenarios, 312 labeled candidates across 7 languages**, including 8-item boosted-creator dominance clusters and cue-free romanized titles). It is designed to verify algorithmic invariants, hyperparameter Pareto frontiers, and classifier failure modes — not to replace a population-representative human-annotated corpus (supported externally via `loadExternalJsonlCandidates`).
+> **Methodological Caveat:** The bundled v1 dataset (`packages/eval/src/dataset.ts`) is an **offline, hand-labeled synthetic stress-test benchmark** (**7 scenarios — 6 multilingual Genre × Language × Region scenarios plus 1 Child-Safe Ages 4–7 + No AI Videos Shield scenario — totaling 364 labeled candidates across 7 languages**, including 8-item boosted-creator dominance clusters and cue-free romanized titles). It is designed to verify algorithmic invariants, safety guardrails, hyperparameter Pareto frontiers, and classifier failure modes — not to replace a population-representative human-annotated corpus (supported externally via `loadExternalJsonlCandidates`).
 
-### 6.1 Ranking & Filtering Ablation Study (\(k = 10\), 312 Candidates)
+### 6.1 Ranking & Filtering Ablation Study (\(k = 10\), 364 Candidates)
 
 Measured via `pnpm bench` on Node.js v22.11.0 (10 timed iterations per scenario):
 
 | Variant | Rule Compliance | NDCG@10 | ILD@10 (Diversity) | Unique Creators@10 | Creator Gini (↓ fairer) | Latency p50 / p95 (ms) |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **A0:** Raw Platform Order | 40.0% | 0.000 | 0.939 | 68.3% | 0.208 | 0.00 / 0.01 |
-| **A1:** 7-Rank Filter Only | 100.0% | 0.286 | 0.895 | 61.7% | 0.295 | 0.85 / 10.91 |
-| **A2:** 7-Rank + Hybrid (No MMR/UCB1) | 100.0% | 1.000 | 0.612 | 30.0% | 0.467 | 2.54 / 3.79 |
-| **A3:** Full ALGO (\(\lambda=0.72, \epsilon=0.20\)) | 100.0% | 0.984 | 0.623 | 30.0% | 0.467 | 2.45 / 3.44 |
+| **A0:** Raw Platform Order | 40.0% | 0.000 | 0.947 | 72.9% | 0.178 | 0.00 / 0.00 |
+| **A1:** 7-Rank + Safety Filter Only | 100.0% | 0.284 | 0.898 | 62.9% | 0.289 | 0.90 / 2.33 |
+| **A2:** 7-Rank + Hybrid (No MMR/UCB1) | 100.0% | 1.000 | 0.609 | 30.0% | 0.467 | 2.63 / 4.45 |
+| **A3:** Full ALGO DETOX (\(\lambda=0.72, \epsilon=0.20\)) | 100.0% | 0.987 | 0.618 | 30.0% | 0.467 | 2.57 / 3.81 |
 
 ### 6.2 Paired Bootstrap Significance Tests (2,000 Seeded Resamples, 95% CI)
 
 | Comparison | Metric | Mean Δ | 95% CI | Two-Sided \(p\) |
 | :--- | :--- | ---: | --- | ---: |
-| **A3 vs A0** | NDCG@10 (↑) | `+0.9844` | `[0.9645, 1.0000]` | `0.0000` |
-| **A3 vs A1** | NDCG@10 (↑) | `+0.6986` | `[0.6740, 0.7207]` | `0.0000` |
+| **A3 vs A0** | NDCG@10 (↑) | `+0.9866` | `[0.9696, 1.0000]` | `0.0000` |
+| **A3 vs A1** | NDCG@10 (↑) | `+0.7027` | `[0.6803, 0.7217]` | `0.0000` |
 | **A3 vs A2** | Creator Gini (↓) | `+0.0000` | `[0.0000, 0.0000]` | `1.0000` |
 
 ### 6.3 MMR (\(\lambda\)) × UCB1 (\(\epsilon\)) Pareto Frontier Discovery
@@ -145,21 +147,21 @@ A 12-point grid sweep across \(\lambda \in \{0.55, 0.72, 0.85, 0.95\}\) and \(\e
 
 | \(\lambda\) (MMR) | \(\epsilon\) (Explore) | NDCG@10 | ILD@10 | Unique Creators@10 | Creator Gini (↓) |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| **0.55** | **0.20** | **0.883** | **0.944** | **86.7%** | **0.117** |
-| 0.55 | 0.40 | 0.883 | 0.949 | 88.3% | 0.103 |
-| **0.72** | **0.20** *(default)* | **0.984** | **0.623** | **30.0%** | **0.467** |
-| 0.72 | 0.40 | 0.952 | 0.835 | 60.0% | 0.333 |
-| 0.95 | 0.00 | 1.000 | 0.612 | 30.0% | 0.467 |
+| **0.55** | **0.20** | **0.894** | **0.941** | **87.1%** | **0.113** |
+| 0.55 | 0.40 | 0.894 | 0.946 | 88.6% | 0.101 |
+| **0.72** | **0.20** *(default)* | **0.987** | **0.618** | **30.0%** | **0.467** |
+| 0.72 | 0.40 | 0.959 | 0.831 | 60.0% | 0.333 |
+| 0.95 | 0.00 | 1.000 | 0.609 | 30.0% | 0.467 |
 
-**Key Empirical Finding:** At the default setting (\(\lambda = 0.72, \epsilon = 0.20\)), the maximum same-channel MMR penalty \((1 - 0.72)\cdot 0.85 \cdot 45 \approx 10.7\) points is outweighed by a heavily boosted creator's +15 affinity bonus, allowing a single creator to occupy 70% of top-10 slots (Creator Gini `0.467`). Shifting to **High-Diversity mode (\(\lambda = 0.55, \epsilon = 0.20\))** raises the penalty to `17.2` points, slashing Creator Gini by **75%** (`0.467 → 0.117`) and raising Unique Creators@10 from **30.0% → 86.7%** while preserving **0.883 NDCG@10**. This motivates exposing both regimes in our within-subjects user study (`docs/USER_STUDY_PROTOCOL.md`).
+**Key Empirical Finding:** At the default setting (\(\lambda = 0.72, \epsilon = 0.20\)), the maximum same-channel MMR penalty \((1 - 0.72)\cdot 0.85 \cdot 45 \approx 10.7\) points is outweighed by a heavily boosted creator's +15 affinity bonus, allowing a single creator to occupy 70% of top-10 slots (Creator Gini `0.467`). Shifting to **High-Diversity mode (\(\lambda = 0.55, \epsilon = 0.20\))** raises the penalty to `17.2` points, slashing Creator Gini by **75.8%** (`0.467 → 0.113`) and raising Unique Creators@10 from **30.0% → 87.1%** while preserving **0.894 NDCG@10**. This motivates exposing both regimes in our within-subjects user study (`docs/USER_STUDY_PROTOCOL.md`).
 
-### 6.4 Deterministic Language Classifier Evaluation (Title + Channel Only, \(N = 312\))
+### 6.4 Deterministic Language Classifier Evaluation (Title + Channel Only, \(N = 364\))
 
-Measured with platform language hints stripped (**Macro-F1 = 0.941, Micro-F1 = 0.933**):
+Measured with platform language hints stripped (**Macro-F1 = 0.944, Micro-F1 = 0.942**):
 
 | Language | Support | Precision | Recall | F1 |
 | :--- | ---: | ---: | ---: | ---: |
-| **English** | 149 | 0.881 | 0.993 | 0.934 |
+| **English** | 201 | 0.909 | 0.995 | 0.950 |
 | **Hindi** | 33 | 0.967 | 0.879 | 0.921 |
 | **Japanese** | 1 | 1.000 | 1.000 | 1.000 |
 | **Korean** | 33 | 1.000 | 0.879 | 0.935 |
@@ -169,13 +171,13 @@ Measured with platform language hints stripped (**Macro-F1 = 0.941, Micro-F1 = 0
 
 **Error Analysis:**
 - **High Precision on Non-English Languages (0.967–1.000):** Unicode script detection and domain lexical cues produce near-zero false positives.
-- **Ambiguous Romanized Recall Ceiling (~0.875):** Across Telugu, Hindi, Tamil, Korean, and Spanish, the intentionally cue-free `ambiguous_romanized` slice falls back to English (`en`, lowering English precision to `0.881`). This quantifies the exact boundary where Stage-2 LLM classification or platform metadata hints are required.
+- **Ambiguous Romanized Recall Ceiling (~0.875):** Across Telugu, Hindi, Tamil, Korean, and Spanish, the intentionally cue-free `ambiguous_romanized` slice falls back to English (`en`, lowering English precision to `0.909`). This quantifies the exact boundary where Stage-2 LLM classification or platform metadata hints are required.
 
 ---
 
 ## 7. Threats to Validity & Future Work
 
-1. **External Validity of Synthetic Benchmark:** While v1 scales to 312 items across 6 scenarios and exposes real algorithmic failure modes, publishing at a full RecSys/CHI research track requires evaluating an independently collected human-annotated corpus via `loadExternalJsonlCandidates`.
+1. **External Validity of Synthetic Benchmark:** While v1 scales to 364 items across 7 scenarios (including Child-Safe & No-AI guardrails) and exposes real algorithmic failure modes, publishing at a full RecSys/CHI research track requires evaluating an independently collected human-annotated corpus via `loadExternalJsonlCandidates`.
 2. **Empirical HCI User Study:** An IRB-ready within-subjects protocol (`docs/USER_STUDY_PROTOCOL.md`) and a zero-PII **Export Study JSONL** tool (`apps/extension/src/manager.ts`) are now in place to measure perceived algorithmic agency, ResQue satisfaction, and the \(\lambda = 0.72\) vs. \(\lambda = 0.55\) diversity trade-off with human participants.
 3. **DOM Selector Fragility:** Third-party social web interfaces change class names frequently; remote-config selector manifests are planned to decouple selector hotfixes from browser store review cycles.
-4. **Live Browser Verification Scope:** Live Chrome testing verified YouTube, the 380 px popup, Temporary Mode, and public Instagram Reels (v8.0.1); signed-in Facebook Home/Reels, TikTok (CAPTCHA-gated), and on-device mobile Safari/Android installs remain unverified in automated VM runs.
+4. **Live Browser Verification Scope:** Live Chrome testing verified YouTube Home, YouTube Shorts (Avoid auto-skip & Strict Detox overlay), the `380 × 580` popup, Temporary Mode, and public Instagram Reels (v8.0.1–v8.1.2); signed-in Facebook Home/Reels, TikTok (CAPTCHA-gated), on-device mobile Safari/Android installs, and v8.2.0 Child-Safe / No-AI live UI flows remain to be recorded interactively.

@@ -1,9 +1,9 @@
 # ALGO DETOX — Your Feed. Your Rules.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-orange.svg)](LICENSE)
-[![Extension: v8.1](https://img.shields.io/badge/Extension-v8.1-FF7417.svg)](#browser-extension-targets)
+[![Extension: v8.2](https://img.shields.io/badge/Extension-v8.2-FF7417.svg)](#browser-extension-targets)
 
-**ALGO** is an open-source content preference and feed-control platform that gives you Netflix-style **Genre × Language × Region** controls, deterministic 7-rank filtering, Hybrid + MMR + UCB1 ranking, Temporary Mode timers, and Strict Detox across desktop and mobile web.
+**ALGO DETOX** is an open-source content preference and feed-control platform that gives you Netflix-style **Genre × Language × Region** controls, **Child-Safe Age-Tier Filtering** (Ages 4–7 / 8–12 / 13–16), a **No AI Videos (AI-Slop Shield)** toggle, deterministic 7-rank filtering, Hybrid + MMR + UCB1 ranking, Temporary Mode timers, and Strict Detox across desktop and mobile web.
 
 ---
 
@@ -21,7 +21,10 @@
 
 ## Key Features
 
-- **Netflix-Style Genre × Language × Region Controls:** Switch Language (`English`, `Telugu`, `Hindi`, `Tamil`, `Malayalam`, `Kannada`, `Korean`, `Spanish`, `Japanese`, etc.), Region (`Global`, `India`, `Hyderabad`, `Mumbai`, `USA`, `UK`, etc.), and Include/Avoid genre chips (`Rom-Coms`, `Sitcoms`, `Stand-up`, `Drama`, `Thrillers`, `K-Drama`, `Learning`, etc.) to reshape your feed immediately.
+- **Netflix-Style Genre × Language × Region Controls:** Switch Language (`English`, `Telugu`, `Hindi`, `Tamil`, `Malayalam`, `Kannada`, `Korean`, `Spanish`, `Japanese`, etc.), Region (`Global`, `India`, `Hyderabad`, `Mumbai`, `USA`, `UK`, etc.), and Include/Avoid genre chips (`Rom-Coms`, `Sitcoms`, `Stand-up`, `Drama`, `Thrillers`, `K-Drama`, `Learning`, `Kids Learning`, `Science for Kids`, etc.) to reshape your feed immediately.
+- **Child-Safe Mode (Age Filter + Dedicated Kids/Teen Profiles):** Choose **Kids 4–7 (Early Learner)**, **Kids 8–12 (Explorer)**, or **Teen 13–16 (Safe Study & Fun)** as a starter profile or age filter on any profile — filters age-inappropriate topics, auto-blocks YouTube Shorts for ages 4–12, and steers YouTube Home discovery toward age-appropriate learning, stories, and science.
+- **No AI Videos ("AI-Slop Shield"):** One-click toggle that deterministically blocks synthetic-content disclosures, generative video/audio tools (`Sora`, `Midjourney`, `Runway Gen`, `Kling AI`, `ElevenLabs`, `Suno`, `Veo`), `#aislop` / `#aigenerated` tags, and AI-slop formats across YouTube Home, YouTube Shorts, Instagram Reels, Facebook, and TikTok.
+- **YouTube Shorts & Instagram Reels Filtering:** Dedicated short-form detectors with live scanned/filtered counters, inline `+ More` / `Never show` creator controls, pause/mute overlays (`Next Short →` / `Show`), and auto-skip.
 - **7-Rank Deterministic Filter + Hybrid MMR/UCB1 Ranking (`packages/preferences`):** Transparent rule evaluation combined with Intent, Creator Affinity, Freshness, UCB1 Exploration (`Match vs. Discovery` slider), and Maximal Marginal Relevance (MMR) anti-repeat diversity.
 - **Temporary Mode (`chrome.alarms`):** Run a 15 / 30 / 60-minute timed profile with live countdown, pause/resume, and automatic restore.
 - **Expanded Management View (`manager.html`):** Full-page dashboard for **Overview, Feed, Rules, Profiles** (create, activate, rename, duplicate, delete), **Activity** (privacy-conscious, clearable), and **Settings** (Cross-Profile Sync Codes + Factory Reset).
@@ -89,7 +92,7 @@ pnpm bench
 
 ALGO separates hard deterministic preference enforcement (7-rank lexicographic precedence) from soft Hybrid + MMR + UCB1 reranking (`@algo/preferences`) and provides an offline, reproducible multilingual ablation benchmark (`@algo/eval`).
 
-- [Technical Report (`docs/TECHNICAL_REPORT.md`)](docs/TECHNICAL_REPORT.md) — Formal 7-rank lattice, Hybrid + MMR + UCB1 equations, 312-item ablation, bootstrap CIs, and MMR × UCB1 Pareto analysis.
+- [Technical Report (`docs/TECHNICAL_REPORT.md`)](docs/TECHNICAL_REPORT.md) — Formal 7-rank + Child-Safe/No-AI lattice, Hybrid + MMR + UCB1 equations, 364-item / 7-scenario ablation, bootstrap CIs, and MMR × UCB1 Pareto analysis.
 - [Benchmark Dataset Card (`packages/eval/DATASET_CARD.md`)](packages/eval/DATASET_CARD.md) — Hugging Face / Zenodo-ready dataset schema & `pnpm bench:export` JSONL publisher.
 - [User Study Protocol (`docs/USER_STUDY_PROTOCOL.md`)](docs/USER_STUDY_PROTOCOL.md) — IRB-ready within-subjects HCI/RecSys study design paired with the extension's zero-PII **Export Study JSONL** tool.
 - [Model & System Card (`MODEL_CARD.md`)](MODEL_CARD.md) — Intended use, non-claims, classifier failure modes, bias, and privacy boundaries.

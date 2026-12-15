@@ -9,10 +9,10 @@ import {
 } from './index.js';
 
 describe('@algo/eval 300+ item offline multilingual benchmark', () => {
-  it('evaluates 300+ candidates across 6 scenarios, enforces 100% rule compliance, and improves NDCG & creator fairness', () => {
+  it('evaluates 364 candidates across 7 scenarios (incl. Child-Safe + No AI), enforces 100% rule compliance, and improves NDCG & creator fairness', () => {
     const report = runBenchmark();
-    expect(report.scenarioCount).toBe(6);
-    expect(report.totalCandidates).toBeGreaterThanOrEqual(300);
+    expect(report.scenarioCount).toBe(7);
+    expect(report.totalCandidates).toBeGreaterThanOrEqual(360);
 
     const [a0, a1, a2, a3] = report.ablations;
     expect(a0.ruleCompliancePct).toBeLessThan(100);

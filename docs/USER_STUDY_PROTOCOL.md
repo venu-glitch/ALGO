@@ -1,8 +1,8 @@
-# ALGO Empirical User Study Protocol (IRB-Ready Draft)
+# ALGO DETOX Empirical User Study Protocol (IRB-Ready Draft)
 
 **Target Venues:** ACM CHI, ACM RecSys, ACM UMAP  
-**Study Title:** *Evaluating Client-Side Scrutable Feed Governance on Perceived Algorithmic Agency, Multilingual Alignment, and Distraction Reduction*  
-**Version:** 1.0 (Aligned with ALGO v8.1.0)
+**Study Title:** *Evaluating Client-Side Scrutable Feed Governance on Perceived Algorithmic Agency, Multilingual Alignment, Child/AI Safety, and Distraction Reduction*  
+**Version:** 1.1 (Aligned with ALGO DETOX v8.2.0)
 
 ---
 
@@ -14,7 +14,7 @@
   - *H2:* Multilingual participants will report higher language/region satisfaction and lower manual search effort under ALGO.
 - **RQ3 (Diversity vs. Relevance Trade-off):** How do users experience the offline Pareto frontier identified in `packages/eval` (`λ = 0.72` relevance-leaning vs. `λ = 0.55` creator-fairness-leaning)?
   - *H3:* High-diversity mode (`λ = 0.55`) will increase perceived novelty without significantly decreasing overall satisfaction.
-- **RQ4 (Distraction & Doomscrolling):** Does enabling Temporary Mode and Strict Detox reduce unintended session overruns?
+- **RQ4 (Distraction, AI Slop & Family Safety):** Does enabling Temporary Mode, Strict Detox, and the **No AI Videos** shield reduce unintended session overruns and perceived synthetic-content clutter? (Optional follow-up parent cohort evaluates **Child-Safe Age-Tier** profiles.)
 
 ---
 
@@ -25,8 +25,8 @@
 - **Power Analysis:** A two-sided paired Wilcoxon signed-rank test at \(\alpha = 0.05\) with \(N = 30\) achieves \(> 80\%\) power to detect a medium within-subject effect size (\(d_z \ge 0.55\)).
 - **Conditions (Latin-Square Counterbalanced):**
   1. **Condition C0 (Baseline):** Native YouTube/Instagram web experience (ALGO disabled).
-  2. **Condition C1 (ALGO Standard):** ALGO v8.1 active with default parameters (\(\lambda = 0.72, \epsilon = 0.20\)), Genre × Language × Region controls, and Temporary Mode.
-  3. **Condition C2 (ALGO High-Diversity + Detox):** ALGO v8.1 with \(\lambda = 0.55, \epsilon = 0.20\) and Strict Detox enabled.
+  2. **Condition C1 (ALGO DETOX Standard):** ALGO DETOX v8.2 active with default parameters (\(\lambda = 0.72, \epsilon = 0.20\)), Genre × Language × Region controls, and Temporary Mode.
+  3. **Condition C2 (ALGO DETOX High-Diversity + Shield):** ALGO DETOX v8.2 with \(\lambda = 0.55, \epsilon = 0.20\), Strict Detox, and optional **No AI Videos** shield enabled.
 - **Duration:** 4 days per condition (12 active days + 2-day onboarding/exit interviews).
 
 ---

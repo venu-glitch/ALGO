@@ -17,18 +17,20 @@ tags:
   - reranking
   - mmr
   - ucb1
+  - child-safety
+  - ai-content-filtering
   - scrutable-recommenders
   - algorithmic-agency
-pretty_name: ALGO Multilingual Feed Governance & Reranking Benchmark (v1)
+pretty_name: ALGO DETOX Multilingual Feed Governance, Child-Safe & No-AI Benchmark (v1)
 size_categories:
   - n<1K
 ---
 
-# ALGO Multilingual Feed Governance & Reranking Benchmark (v1)
+# ALGO DETOX Multilingual Feed Governance, Child-Safe & No-AI Benchmark (v1)
 
 ## Dataset Summary
 
-The **ALGO Multilingual Benchmark (`@algo/eval`)** is a structured, reproducible offline evaluation dataset designed to test **scrutable preference enforcement** (7-rank lexicographic filtering), **Hybrid + MMR + UCB1 reranking**, **creator-dominance fairness**, and **deterministic multilingual title/channel classification** across **6 Genre × Language × Region scenarios** and **312 labeled candidates**.
+The **ALGO DETOX Multilingual Benchmark (`@algo/eval`)** is a structured, reproducible offline evaluation dataset designed to test **scrutable preference enforcement** (7-rank lexicographic filtering + **Child-Safe Age-Tier** and **No AI Videos** guardrails), **Hybrid + MMR + UCB1 reranking**, **creator-dominance fairness**, and **deterministic multilingual title/channel classification** across **7 scenarios** and **364 labeled candidates**.
 
 > **Important Scope Notice:** Version 1 (`algo_multilingual_benchmark_v1.jsonl`) is an **offline, hand-labeled synthetic stress-test benchmark** authored to verify algorithmic invariants, hyperparameter Pareto frontiers (\(\lambda \times \epsilon\)), and romanized multilingual failure modes. It is **not** a scraped platform dump and should not be used to make population-level generalization claims without supplementing with an independently collected human-annotated corpus (supported via `loadExternalJsonlCandidates`).
 
@@ -44,15 +46,15 @@ pnpm bench:export
 ```
 
 This writes three files to `packages/eval/exports/`:
-1. **`algo_multilingual_benchmark_v1.jsonl`** (312 rows — one labeled candidate per line)
-2. **`algo_scenarios_v1.jsonl`** (6 rows — scenario preference profiles, include/exclude rules, and creator bandit priors)
+1. **`algo_multilingual_benchmark_v1.jsonl`** (364 rows — one labeled candidate per line)
+2. **`algo_scenarios_v1.jsonl`** (7 rows — scenario preference profiles, include/exclude rules, Child-Safe/No-AI flags, and creator bandit priors)
 3. **`algo_benchmark_results_v1.json`** (full deterministic baseline report: ablations `A0–A3`, paired bootstrap 95% CIs, 12-point Pareto sweep, and per-language F1)
 
 ### Candidate Schema (`algo_multilingual_benchmark_v1.jsonl`)
 
 | Field | Type | Description |
 | :--- | :--- | :--- |
-| `scenario_id` | `string` | One of 6 Genre × Language × Region scenarios (`telugu-hyd-romcoms`, `hindi-mumbai-comedy`, `korean-seoul-drama`, `tamil-chennai-comedy`, `spanish-latam-comedia`, `english-global-education`). |
+| `scenario_id` | `string` | One of 7 scenarios (`telugu-hyd-romcoms`, `hindi-mumbai-comedy`, `korean-seoul-drama`, `tamil-chennai-comedy`, `spanish-latam-comedia`, `english-global-education`, `child_safe_no_ai_kids_4_7`). |
 | `raw_rank` | `int` | Simulated raw platform rank (`1..52`), intentionally placing blocked/spam items near the top. |
 | `video_id` | `string` | Synthetic candidate identifier. |
 | `title` | `string` | Candidate title (native Unicode script, romanized text, ambiguous romanized text, or English). |
