@@ -2,7 +2,7 @@
 
 **System:** ALGO Preference Engine (`@algo/preferences`), Deterministic Multilingual Classifier (`@algo/taxonomy`), and Browser Extension (`apps/extension`)  
 **Version:** 8.1.0  
-**License:** MIT
+**License:** AGPL-3.0
 
 ---
 

@@ -2,7 +2,7 @@
 
 **Technical Report · Version 8.1.0**  
 **Repository:** https://github.com/venu-glitch/ALGO  
-**License:** MIT
+**License:** AGPL-3.0
 
 ---
 

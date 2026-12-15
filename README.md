@@ -1,6 +1,6 @@
 # ALGO — Your Feed. Your Rules.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-orange.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-orange.svg)](LICENSE)
 [![Extension: v8.1](https://img.shields.io/badge/Extension-v8.1-FF7417.svg)](#browser-extension-targets)
 
 **ALGO** is an open-source content preference and feed-control platform that gives you Netflix-style **Genre × Language × Region** controls, deterministic 7-rank filtering, Hybrid + MMR + UCB1 ranking, Temporary Mode timers, and Strict Detox across desktop and mobile web.
@@ -59,7 +59,7 @@ ALGO/
 ├── docs/
 │   ├── PUBLISHING.md     # Open-source & Chrome/Firefox/Edge/Safari store publishing guide
 │   └── media/            # Demo video & screenshots
-├── LICENSE               # MIT License
+├── LICENSE               # GNU AGPL-3.0 License
 ├── PRIVACY.md            # Local-first Privacy Policy (Store-ready)
 └── CONTRIBUTING.md       # Contributor setup & guidelines
 ```
@@ -114,4 +114,4 @@ ALGO separates hard deterministic preference enforcement (7-rank lexicographic p
 - [Publishing & Open-Source Rollout Guide](docs/PUBLISHING.md)
 - [Privacy Policy](PRIVACY.md)
 - [Contributing Guide](CONTRIBUTING.md)
-- [MIT License](LICENSE)
+- [GNU AGPL-3.0 License](LICENSE)

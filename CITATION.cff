@@ -4,7 +4,7 @@ message: "If you use ALGO, its 7-rank preference engine, or the @algo/eval offli
 type: software
 version: "8.1.0"
 date-released: "2026-12-15"
-license: MIT
+license: AGPL-3.0-only
 repository-code: "https://github.com/venu-glitch/ALGO"
 url: "https://github.com/venu-glitch/ALGO"
 authors:

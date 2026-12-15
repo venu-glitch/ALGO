@@ -3,7 +3,7 @@
 This guide explains how to open-source ALGO cleanly and publish the browser extensions across every major store.
 
 ## 1. Open-Source Readiness Checklist
-- [x] **License:** `LICENSE` (MIT — permissive, commercial-friendly, standard for browser extensions).
+- [x] **License:** `LICENSE` (GNU AGPL-3.0 — OSI open-source copyleft that prevents closed-source commercial clones while supporting commercial dual-licensing).
 - [x] **Privacy Policy:** `PRIVACY.md` (mandatory for Chrome Web Store, Firefox AMO, and Apple App Store).
 - [x] **Contributor Guide:** `CONTRIBUTING.md`.
 - [x] **Demo Media:** `docs/media/algo-demo.mp4` and before/after screenshots.
@@ -23,4 +23,4 @@ This guide explains how to open-source ALGO cleanly and publish the browser exte
 1. **Today (Free):** Make GitHub repo **Public** and publish **GitHub Release `v8.1.0`** with the 3 bundles + demo video.
 2. **Week 1 ($5 total):** Submit to **Chrome Web Store**, **Microsoft Edge Add-ons**, and **Firefox AMO (Desktop + Android)**.
 3. **Week 2–3 ($99/yr):** Convert & sign the **iOS Safari** build on macOS/Xcode and submit to the Apple App Store.
-4. **Open-Core Monetization (Optional):** Keep the core extension & deterministic engine **100% MIT open source**, and charge for hosted **ALGO Cloud** (multi-device sync, managed YouTube Data API v3 backend, AI multilingual classifier, and Family/Focus dashboards).
+4. **Open-Core / Dual-License Monetization (Optional):** Keep the core extension & deterministic engine **AGPL-3.0 open source**, offer commercial licenses for closed-source integrators, and charge for hosted **ALGO Cloud** (multi-device sync, managed YouTube Data API v3 backend, AI multilingual classifier, and Family/Focus dashboards).
