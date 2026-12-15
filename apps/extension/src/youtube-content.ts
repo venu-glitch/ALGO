@@ -109,6 +109,8 @@ function renderNativeHomeFeed(): void {
     homeStyle.textContent = `
       ytd-browse[page-subtype="home"] ytd-rich-grid-renderer > #contents,
       ytd-browse[page-subtype="home"] ytd-feed-nudge-renderer,
+      ytd-browse[page-subtype="home"] ytd-feed-filter-chip-bar-renderer,
+      ytd-browse[page-subtype="home"] #chips-wrapper,
       ytm-browse ytm-rich-grid-renderer > .rich-grid-renderer-contents,
       ytm-browse ytm-section-list-renderer > lazy-list {
         display: none !important;
@@ -412,13 +414,23 @@ function advanceToNextShort(): void {
   const now = Date.now();
   if (now - lastShortSkipAt < 1500) return;
   lastShortSkipAt = now;
-  const nextBtn = document.querySelector<HTMLButtonElement>(
-    '#navigation-button-down button, button[aria-label="Next video"], button[aria-label*="Next"]',
-  );
-  if (nextBtn) {
-    nextBtn.click();
-    window.setTimeout(() => scanPage(), 450);
-    return;
+  const isVisible = (el: HTMLElement): boolean => {
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0 && window.getComputedStyle(el).visibility !== 'hidden';
+  };
+  const prioritizedSelectors = [
+    '#navigation-button-down button',
+    'button[aria-label="Next video"]',
+    'ytd-shorts button[aria-label*="Next"]',
+  ];
+  for (const sel of prioritizedSelectors) {
+    const candidates = Array.from(document.querySelectorAll<HTMLButtonElement>(sel));
+    const visibleBtn = candidates.find(isVisible);
+    if (visibleBtn) {
+      visibleBtn.click();
+      window.setTimeout(() => scanPage(), 450);
+      return;
+    }
   }
   document.dispatchEvent(
     new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }),
@@ -661,7 +673,21 @@ function scanYouTubeShorts(): void {
             }
           };
 
-          btnRow.append(nextBtn, showBtn);
+          if (childBlocksShorts) {
+            const homeBtn = document.createElement('button');
+            homeBtn.type = 'button';
+            homeBtn.textContent = 'Back to Kids Home';
+            homeBtn.style.cssText =
+              'background:#FF7417;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-size:12px;font-weight:700;cursor:pointer;';
+            homeBtn.onclick = (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              window.location.assign('https://www.youtube.com/');
+            };
+            btnRow.append(homeBtn);
+          } else {
+            btnRow.append(nextBtn, showBtn);
+          }
           overlay.appendChild(btnRow);
           shortEl.appendChild(overlay);
         }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ALGO DETOX",
-  "version": "8.2.1",
+  "version": "8.2.2",
   "description": "Your Feed. Your Rules. Netflix-style Genre, Language & Region controls with real-time filtering and Detox across YouTube, Instagram, Facebook & TikTok on desktop & mobile web.",
   "icons": {
     "16": "icons/icon16.png",
