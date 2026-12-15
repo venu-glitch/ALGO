@@ -29,28 +29,26 @@ Expected results:
 
 ---
 
-## 3. Reproducing the Offline Benchmark (`pnpm bench`)
+## 3. Reproducing & Exporting the Offline Benchmark (`pnpm bench` & `pnpm bench:export`)
 
 ```bash
 pnpm build
 pnpm bench
+pnpm bench:export
 ```
 
-This runs `packages/eval/dist/cli.js` against the labeled dataset in `packages/eval/src/dataset.ts` (3 multilingual Genre × Language × Region scenarios, 39 candidates across English, Telugu, Hindi, Tamil, Korean, and Spanish) and prints:
+This runs `packages/eval/dist/cli.js` against the labeled dataset in `packages/eval/src/dataset.ts` (**6 multilingual Genre × Language × Region scenarios, 312 labeled candidates across 7 languages**) and prints:
 
-1. **Table 1 — Ranking & Filtering Ablation Study (`k = 10`):**
-   - `A0`: Raw platform order
-   - `A1`: 7-rank deterministic filter only
-   - `A2`: 7-rank filter + Hybrid scoring (`exploreRatio = 0`, `diversityLambda = 0.95`)
-   - `A3`: Full ALGO (`exploreRatio = 0.20`, `diversityLambda = 0.72`, UCB1 + MMR)
-   - Metrics: Rule Compliance %, NDCG@10, ILD@10, Unique Creators@10 %, Creator Gini, and Latency p50/p95 (ms, 15 iterations/scenario).
-2. **Table 2 — Deterministic Language Classifier (`classifyMetadataDeterministic`):**
-   - Evaluated with platform language hints stripped (title + channel only).
-   - Metrics: Support, Precision, Recall, and F1 per language.
+1. **Table 1 — Ranking & Filtering Ablation Study (`k = 10`):** `A0` (Raw) through `A3` (Full ALGO) across Rule Compliance %, NDCG@10, ILD@10, Unique Creators@10 %, Creator Gini, and Latency p50/p95.
+2. **Table 2 — Paired Bootstrap Significance Tests:** 2,000 deterministic seeded resamples computing 95% confidence intervals and two-sided \(p\)-values for `A3 vs A0`, `A3 vs A1`, and `A3 vs A2`.
+3. **Table 3 — MMR (\(\lambda\)) × UCB1 (\(\epsilon\)) Pareto Sensitivity Sweep:** 12-point grid exposing the relevance vs. creator-fairness trade-off.
+4. **Table 4 — Deterministic Language Classifier:** Per-language Precision, Recall, F1, Macro-F1, and Micro-F1 with platform language hints stripped.
 
-**Determinism Note:** All ranking metrics (Rule Compliance, NDCG@10, ILD@10, Unique Creators@10, Creator Gini) and classifier metrics (Precision, Recall, F1) are **100% deterministic** across runs. Only wall-clock latency (`p50`/`p95` ms) varies slightly with CPU load.
+`pnpm bench:export` writes Hugging Face / Zenodo-ready JSONL artifacts (`algo_multilingual_benchmark_v1.jsonl`, `algo_scenarios_v1.jsonl`, `algo_benchmark_results_v1.json`) to `packages/eval/exports/` (see `packages/eval/DATASET_CARD.md`).
 
-**Interpretation Caveat:** `packages/eval/src/dataset.ts` is an offline synthetic regression benchmark. Reproducing these numbers confirms algorithmic behavior and invariants, not empirical efficacy on live user populations.
+**Determinism Note:** All ranking, Pareto, bootstrap, and classifier metrics are **100% deterministic** across runs. Only wall-clock latency (`p50`/`p95` ms) varies slightly with CPU load.
+
+**Interpretation Caveat:** `packages/eval/src/dataset.ts` is an offline synthetic stress-test benchmark. Reproducing these numbers confirms algorithmic behavior and invariants, not empirical efficacy on live user populations (see `docs/USER_STUDY_PROTOCOL.md` for the human-subjects study design).
 
 ---
 

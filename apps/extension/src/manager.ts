@@ -388,12 +388,15 @@ async function render(): Promise<void> {
   if (currentSection === 'activity') {
     workEl.innerHTML = `
       ${bannerHtml}
-      <div style="display:flex;align-items:center;justify-content:space-between;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
         <div>
           <h1 class="page-title">Activity</h1>
           <p class="algo-muted" style="margin:0;">Stored locally in this Chrome profile only. No browsing history is collected.</p>
         </div>
-        ${activityLog.length > 0 ? '<button id="mgrClearAct" class="algo-btn algo-btn-secondary">Clear Activity</button>' : ''}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="mgrExportStudy" class="algo-btn algo-btn-secondary" title="Downloads anonymized JSONL with zero video titles, creator names, or URLs for HCI/RecSys user studies">Export Study JSONL</button>
+          ${activityLog.length > 0 ? '<button id="mgrClearAct" class="algo-btn algo-btn-secondary">Clear Activity</button>' : ''}
+        </div>
       </div>
       <div class="algo-card-white" style="padding:0;overflow:hidden;">
         ${
@@ -411,6 +414,46 @@ async function render(): Promise<void> {
         }
       </div>
     `;
+    document.getElementById('mgrExportStudy')?.addEventListener('click', () => {
+      const header = {
+        record_type: 'session_snapshot',
+        schema_version: '1.0',
+        exported_hour_utc: `${new Date().toISOString().slice(0, 13)}:00:00Z`,
+        explore_ratio: exploreRatio,
+        filter_mode: filterMode,
+        strict_detox: strictDetox,
+        enabled_platforms: enabledPlatforms,
+        profile_count: profiles.length,
+        active_language_count: activeProfile.languages.length,
+        active_region_count: activeProfile.geography.length,
+        active_include_rules:
+          activeProfile.include_rules.subcategories.length +
+          activeProfile.include_rules.creators.length +
+          activeProfile.include_rules.keywords.length,
+        active_exclude_rules:
+          activeProfile.exclude_rules.categories.length +
+          activeProfile.exclude_rules.creators.length +
+          activeProfile.exclude_rules.keywords.length,
+      };
+      const rows = [
+        JSON.stringify(header),
+        ...activityLog.map((entry) =>
+          JSON.stringify({
+            record_type: 'activity_event',
+            event_type: entry.type,
+            timestamp_hour_utc: `${new Date(entry.timestamp).toISOString().slice(0, 13)}:00:00Z`,
+          }),
+        ),
+      ];
+      const blob = new Blob([`${rows.join('\n')}\n`], { type: 'application/x-ndjson' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `algo-study-export-${new Date().toISOString().slice(0, 10)}.jsonl`;
+      a.click();
+      URL.revokeObjectURL(url);
+      flash('Exported anonymized Research Study JSONL (no titles, creators, or URLs)');
+    });
     document.getElementById('mgrClearAct')?.addEventListener('click', () => {
       chrome.runtime.sendMessage({ type: 'ALGO_CLEAR_ACTIVITY' }, () => {
         flash('Activity cleared');

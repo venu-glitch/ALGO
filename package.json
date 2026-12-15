@@ -9,6 +9,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "bench": "pnpm --filter @algo/eval bench",
+    "bench:export": "pnpm --filter @algo/eval export-jsonl",
     "dev:api": "pnpm --filter @algo/api dev",
     "dev:web": "pnpm --filter @algo/web dev",
     "start:prod": "pnpm --filter @algo/api start",

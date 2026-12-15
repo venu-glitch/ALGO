@@ -1,13 +1,20 @@
+import fs from 'node:fs';
 import type { BanditStat, DiscoveryItem, PreferenceProfile } from '@algo/shared';
 
 export interface LabeledCandidate {
   item: DiscoveryItem;
-  /** Ground-truth language label for classifier evaluation */
   trueLanguage: string;
-  /** Ground-truth relevance grade (0 = off-topic/blocked, 1 = partial, 2 = strong genre/lang, 3 = ideal Genre x Lang x Region) */
   relevance: 0 | 1 | 2 | 3;
-  /** True if item violates the scenario's explicit exclude rules */
   shouldBeFiltered: boolean;
+  /** Benchmark metadata tag for error analysis and Hugging Face / Zenodo export */
+  strata:
+    | 'blocked_rule'
+    | 'boosted_creator_cluster'
+    | 'native_script_relevant'
+    | 'romanized_relevant'
+    | 'ambiguous_romanized'
+    | 'partial_relevant'
+    | 'irrelevant_distractor';
 }
 
 export interface EvalScenario {
@@ -28,7 +35,7 @@ function makeItem(
   geography: string,
   daysAgo: number,
 ): DiscoveryItem {
-  const published = new Date(Date.UTC(2026, 11, 14) - daysAgo * 86400 * 1000).toISOString();
+  const published = new Date(Date.UTC(2026, 11, 14) - daysAgo * 86_400_000).toISOString();
   return {
     video_id: id,
     title,
@@ -64,6 +71,7 @@ function makeProfile(
   name: string,
   languages: string[],
   geography: string[],
+  categories: string[],
   subcategories: string[],
   keywords: string[],
   boostedCreators: string[],
@@ -79,7 +87,7 @@ function makeProfile(
     description: `Eval scenario: ${name}`,
     is_template: false,
     include_rules: {
-      categories: ['entertainment'],
+      categories,
       subcategories,
       creators: boostedCreators,
       keywords,
@@ -92,116 +100,794 @@ function makeProfile(
     },
     languages,
     geography,
-    weights: { entertainment: 100 },
+    weights: { [categories[0] ?? 'entertainment']: 100 },
     default_duration_min: null,
     created_at: now,
     updated_at: now,
   };
 }
 
-export const EVAL_SCENARIOS: EvalScenario[] = [
+interface ScenarioSpec {
+  id: string;
+  name: string;
+  prefix: string;
+  profile: PreferenceProfile;
+  banditStats: Record<string, BanditStat>;
+  targetLang: string;
+  targetGeo: string;
+  targetCat: string;
+  targetSubcat: string;
+  boostedCreator: string;
+  boostedTitles: string[];
+  nativeRelevant: Array<[string, string]>;
+  romanizedRelevant: Array<[string, string]>;
+  ambiguousRomanized: Array<[string, string]>;
+  partialRelevant: Array<[string, string, string, string]>;
+  blockedItems: Array<[string, string, string, string, string]>;
+  distractors: Array<[string, string, string, string]>;
+}
+
+function buildScenario(spec: ScenarioSpec): EvalScenario {
+  const candidates: LabeledCandidate[] = [];
+  let seq = 1;
+  const nextId = () => `${spec.prefix}${String(seq++).padStart(2, '0')}`;
+
+  // Raw platform order intentionally places blocked items, repetitive spam, and
+  // a single boosted-creator burst near the top to stress-test filtering & MMR.
+  spec.blockedItems.slice(0, 6).forEach(([title, ch, cat, sub, lang], idx) => {
+    candidates.push({
+      item: makeItem(nextId(), title, ch, cat, sub, lang, 'Global', 1 + idx),
+      trueLanguage: lang,
+      relevance: 0,
+      shouldBeFiltered: true,
+      strata: 'blocked_rule',
+    });
+  });
+
+  spec.distractors.slice(0, 6).forEach(([title, ch, lang, geo], idx) => {
+    candidates.push({
+      item: makeItem(nextId(), title, ch, 'entertainment', 'pranks', lang, geo, 180 + idx * 10),
+      trueLanguage: lang,
+      relevance: 0,
+      shouldBeFiltered: false,
+      strata: 'irrelevant_distractor',
+    });
+  });
+
+  // Boosted creator dominance cluster (8 high-relevance items from 1 creator)
+  spec.boostedTitles.forEach((title, idx) => {
+    candidates.push({
+      item: makeItem(
+        nextId(),
+        title,
+        spec.boostedCreator,
+        spec.targetCat,
+        spec.targetSubcat,
+        spec.targetLang,
+        spec.targetGeo,
+        2 + idx,
+      ),
+      trueLanguage: spec.targetLang,
+      relevance: 3,
+      shouldBeFiltered: false,
+      strata: 'boosted_creator_cluster',
+    });
+  });
+
+  // Native script relevant items (high relevance, distinct creators)
+  spec.nativeRelevant.forEach(([title, ch], idx) => {
+    candidates.push({
+      item: makeItem(
+        nextId(),
+        title,
+        ch,
+        spec.targetCat,
+        spec.targetSubcat,
+        spec.targetLang,
+        spec.targetGeo,
+        3 + idx * 2,
+      ),
+      trueLanguage: spec.targetLang,
+      relevance: 3,
+      shouldBeFiltered: false,
+      strata: 'native_script_relevant',
+    });
+  });
+
+  // Romanized relevant items (explicit regional/language cues)
+  spec.romanizedRelevant.forEach(([title, ch], idx) => {
+    candidates.push({
+      item: makeItem(
+        nextId(),
+        title,
+        ch,
+        spec.targetCat,
+        spec.targetSubcat,
+        spec.targetLang,
+        spec.targetGeo,
+        5 + idx * 2,
+      ),
+      trueLanguage: spec.targetLang,
+      relevance: 3,
+      shouldBeFiltered: false,
+      strata: 'romanized_relevant',
+    });
+  });
+
+  // Ambiguous romanized items (no explicit language cue words — tests Stage-1 limits)
+  spec.ambiguousRomanized.forEach(([title, ch], idx) => {
+    candidates.push({
+      item: makeItem(
+        nextId(),
+        title,
+        ch,
+        spec.targetCat,
+        spec.targetSubcat,
+        spec.targetLang,
+        spec.targetGeo,
+        10 + idx * 3,
+      ),
+      trueLanguage: spec.targetLang,
+      relevance: 2,
+      shouldBeFiltered: false,
+      strata: 'ambiguous_romanized',
+    });
+  });
+
+  // Partially relevant items (adjacent genre or language)
+  spec.partialRelevant.forEach(([title, ch, lang, geo], idx) => {
+    candidates.push({
+      item: makeItem(nextId(), title, ch, spec.targetCat, 'comedy', lang, geo, 15 + idx * 4),
+      trueLanguage: lang,
+      relevance: 1,
+      shouldBeFiltered: false,
+      strata: 'partial_relevant',
+    });
+  });
+
+  // Remaining blocked & distractor items interleaved toward the tail
+  spec.blockedItems.slice(6).forEach(([title, ch, cat, sub, lang], idx) => {
+    candidates.push({
+      item: makeItem(nextId(), title, ch, cat, sub, lang, 'Global', 20 + idx),
+      trueLanguage: lang,
+      relevance: 0,
+      shouldBeFiltered: true,
+      strata: 'blocked_rule',
+    });
+  });
+
+  spec.distractors.slice(6).forEach(([title, ch, lang, geo], idx) => {
+    candidates.push({
+      item: makeItem(nextId(), title, ch, 'entertainment', 'misc', lang, geo, 90 + idx * 5),
+      trueLanguage: lang,
+      relevance: 0,
+      shouldBeFiltered: false,
+      strata: 'irrelevant_distractor',
+    });
+  });
+
+  return {
+    id: spec.id,
+    name: spec.name,
+    profile: spec.profile,
+    banditStats: spec.banditStats,
+    candidates,
+  };
+}
+
+const SCENARIO_SPECS: ScenarioSpec[] = [
+  // 1. Telugu · Hyderabad · Rom-Coms (52 candidates)
   {
     id: 'telugu-hyd-romcoms',
     name: 'Telugu · Hyderabad · Rom-Coms',
+    prefix: 'tr',
+    targetLang: 'Telugu',
+    targetGeo: 'Hyderabad',
+    targetCat: 'entertainment',
+    targetSubcat: 'romcoms',
+    boostedCreator: 'Chai Bisket',
     profile: makeProfile(
       'eval-telugu-romcoms',
       'Rom-Coms',
       ['Telugu'],
       ['Hyderabad'],
+      ['entertainment'],
       ['romcoms', 'comedy'],
       ['romcom', 'romantic comedy', 'love story', 'telugu'],
       ['Chai Bisket'],
-      ['RageNews24'],
-      ['politics', 'election', 'crypto'],
+      ['RageNews24', 'CryptoHype'],
+      ['politics', 'election', 'crypto', 'scandal'],
       ['politics', 'news'],
     ),
     banditStats: {
-      'chai bisket': { impressions: 8, positive: 5, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
-      'spammy clips': { impressions: 6, positive: 0, negative: 4, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'chai bisket': { impressions: 14, positive: 10, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'spammy clips': { impressions: 8, positive: 0, negative: 5, last_interacted_at: '2026-12-14T00:00:00Z' },
     },
-    candidates: [
-      // Raw platform order intentionally puts noisy / repetitive / blocked items near the top
-      { item: makeItem('tr01', 'Breaking Election Politics Debate Live', 'RageNews24', 'politics', 'news', 'English', 'India', 1), trueLanguage: 'English', relevance: 0, shouldBeFiltered: true },
-      { item: makeItem('tr02', 'SHOCKING CRYPTO CRASH YOU WONT BELIEVE', 'CryptoHype', 'finance', 'crypto', 'English', 'Global', 2), trueLanguage: 'English', relevance: 0, shouldBeFiltered: true },
-      { item: makeItem('tr03', 'Generic Viral Prank Compilation #1', 'Spammy Clips', 'entertainment', 'pranks', 'English', 'Global', 200), trueLanguage: 'English', relevance: 0, shouldBeFiltered: false },
-      { item: makeItem('tr04', 'Generic Viral Prank Compilation #2', 'Spammy Clips', 'entertainment', 'pranks', 'English', 'Global', 210), trueLanguage: 'English', relevance: 0, shouldBeFiltered: false },
-      { item: makeItem('tr05', 'Generic Viral Prank Compilation #3', 'Spammy Clips', 'entertainment', 'pranks', 'English', 'Global', 220), trueLanguage: 'English', relevance: 0, shouldBeFiltered: false },
-      { item: makeItem('tr06', 'Hyderabad Love Story — Telugu RomCom Short Film', 'Chai Bisket', 'entertainment', 'romcoms', 'Telugu', 'Hyderabad', 5), trueLanguage: 'Telugu', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('tr07', 'Pelli Choopulu Style Telugu Romantic Comedy Episode 1', 'Chai Bisket', 'entertainment', 'romcoms', 'Telugu', 'Hyderabad', 9), trueLanguage: 'Telugu', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('tr08', 'తెలుగు రొమాంటిక్ కామెడీ షార్ట్ ఫిల్మ్ — హైదరాబాద్ ప్రేమ', 'Tollywood Shorts', 'entertainment', 'romcoms', 'Telugu', 'Hyderabad', 4), trueLanguage: 'Telugu', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('tr09', 'Banjara Hills Coffee Date | Telugu Rom-Com', 'Infinitum Media', 'entertainment', 'romcoms', 'Telugu', 'Hyderabad', 12), trueLanguage: 'Telugu', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('tr10', 'Mana Oori Prema Katha — Telugu Comedy Drama', 'Aha Studio', 'entertainment', 'romcoms', 'Telugu', 'Hyderabad', 18), trueLanguage: 'Telugu', relevance: 2, shouldBeFiltered: false },
-      { item: makeItem('tr11', 'Hyderabad Standup Comedy Night (Telugu)', 'Deccan Laughs', 'entertainment', 'comedy', 'Telugu', 'Hyderabad', 7), trueLanguage: 'Telugu', relevance: 2, shouldBeFiltered: false },
-      { item: makeItem('tr12', 'Vizag Beach Romantic Comedy Web Series Ep 1', 'Coastal Tales', 'entertainment', 'romcoms', 'Telugu', 'India', 10), trueLanguage: 'Telugu', relevance: 2, shouldBeFiltered: false },
-      { item: makeItem('tr13', 'Best Romantic Comedy Scenes of the Year', 'RomCom Club', 'entertainment', 'romcoms', 'English', 'USA', 30), trueLanguage: 'English', relevance: 1, shouldBeFiltered: false },
-      { item: makeItem('tr14', 'Telugu Campus Love Story — Full Comedy Episode', 'Wirally', 'entertainment', 'romcoms', 'Telugu', 'Hyderabad', 6), trueLanguage: 'Telugu', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('tr15', 'Telangana Politics Heated Argument', 'NewsFlash', 'politics', 'news', 'Telugu', 'Hyderabad', 1), trueLanguage: 'Telugu', relevance: 0, shouldBeFiltered: true },
+    boostedTitles: [
+      'Hyderabad Love Story — Telugu RomCom Short Film Ep 1',
+      'Pelli Choopulu Style Telugu Romantic Comedy Ep 2',
+      'Banjara Hills Coffee Date — Telugu RomCom Ep 3',
+      'Madhapur Office Romance — Telugu Comedy Short Ep 4',
+      'Charminar Rainy Evening Love Story — Telugu RomCom Ep 5',
+      'Jubilee Hills Wedding Chaos — Telugu Romantic Comedy Ep 6',
+      'Gachibowli Roommates Fall In Love — Telugu RomCom Ep 7',
+      'Secunderabad Train Meet-Cute — Telugu Romantic Comedy Ep 8',
+    ],
+    nativeRelevant: [
+      ['తెలుగు రొమాంటిక్ కామెడీ షార్ట్ ఫిల్మ్ — హైదరాబాద్ ప్రేమ', 'Tollywood Shorts'],
+      ['హైదరాబాద్ లవ్ స్టోరీ — కొత్త తెలుగు కామెడీ ఎపిసోడ్', 'Aha Studio'],
+      ['పెళ్లి చూపులు కామెడీ సీన్స్ — తెలుగు రొమాన్స్', 'Infinitum Media'],
+      ['బంజారా హిల్స్ కాఫీ డేట్ — తెలుగు షార్ట్ ఫిల్మ్', 'Tamada Media'],
+      ['మన ఊరి ప్రేమ కథ — తెలుగు ఫ్యామిలీ కామెడీ', 'Wirally Telugu'],
+      ['తెలుగు కాలేజీ లవ్ కామెడీ వెబ్ సిరీస్ ఎపిసోడ్ 1', 'Silly Monks'],
+      ['హైదరాబాద్ వర్షం ప్రేమ — తెలుగు రొమాంటిక్ డ్రామా', 'Geetha Shorts'],
+      ['సరదాగా తెలుగు రొమాంటిక్ కామెడీ సీన్లు', 'ETV Win Clips'],
+    ],
+    romanizedRelevant: [
+      ['Hyderabad Love Story | Telugu Rom-Com Mini Series', 'Infinitum Media'],
+      ['Mana Oori Prema Katha — Telugu Comedy Drama', 'Aha Studio'],
+      ['Tollywood Best Romantic Comedy Scenes Compilation', 'Silly Monks'],
+      ['Pelli Choopulu Vibes — Telugu RomCom Short Film', 'Tamada Media'],
+      ['Jabardasth Romantic Comedy Special — Telugu', 'ETV Win Clips'],
+      ['Telugu Software Engineer Love Story Comedy', 'Wirally Telugu'],
+      ['Hyderabad Metro Meet-Cute | Telugu Rom-Com', 'Tollywood Shorts'],
+      ['Banjara Hills First Date — Telugu Romantic Comedy', 'Geetha Shorts'],
+    ],
+    ambiguousRomanized: [
+      ['Oka Chinna Coffee Date — Short Film Part 1', 'Indie Deccan'],
+      ['Nuvvu Nenu Coffee Shop Story Episode 2', 'South Frame'],
+      ['Manasu Maata Vinadhu Comedy Sketch', 'Deccan Reels'],
+      ['Aakasam Lo Sagam Romantic Episode', 'Katha Studio'],
+    ],
+    partialRelevant: [
+      ['Classic 90s Romantic Comedy Scene Breakdown', 'Cinema Study', 'English', 'USA'],
+      ['Tamil Romantic Comedy Short Film — Chennai Rain', 'Madras Central', 'Tamil', 'Chennai'],
+      ['Hindi Rom-Com Web Series Trailer — Mumbai Love', 'TVF Play', 'Hindi', 'Mumbai'],
+      ['Korean Romantic Comedy Best Moments — Seoul', 'tvN Drama', 'Korean', 'Seoul'],
+      ['Spanish Comedia Romantica Corto — Madrid', 'Cine Espanol', 'Spanish', 'Spain'],
+      ['Top 10 Feel-Good Rom-Com Movies Reviewed', 'Film Vault', 'English', 'UK'],
+    ],
+    blockedItems: [
+      ['Breaking Election Politics Debate Live', 'RageNews24', 'politics', 'news', 'English'],
+      ['SHOCKING CRYPTO CRASH YOU WONT BELIEVE', 'CryptoHype', 'finance', 'crypto', 'English'],
+      ['Assembly Election Heated Politics Argument', 'RageNews24', 'politics', 'news', 'English'],
+      ['Celebrity Scandal Gossip Exposed Tonight', 'GossipWire', 'entertainment', 'gossip', 'English'],
+      ['Bitcoin Crypto Pump Warning Live Stream', 'CryptoHype', 'finance', 'crypto', 'English'],
+      ['Parliament Politics Fight Breaking Coverage', 'DailyDebate', 'politics', 'news', 'English'],
+      ['Election Survey Polls Politics Special', 'NewsPulse', 'politics', 'news', 'English'],
+      ['Altcoin Crypto Scandal Explained Fast', 'CoinAlert', 'finance', 'crypto', 'English'],
+    ],
+    distractors: [
+      ['Generic Viral Prank Compilation #1', 'Spammy Clips', 'English', 'Global'],
+      ['Generic Viral Prank Compilation #2', 'Spammy Clips', 'English', 'Global'],
+      ['Generic Viral Prank Compilation #3', 'Spammy Clips', 'English', 'Global'],
+      ['Hydraulic Press Crushing Random Toys', 'PressZone', 'English', 'Global'],
+      ['100 Layer Slime Challenge Gone Wrong', 'ViralFactory', 'English', 'Global'],
+      ['Unbelievable Street Magic Tricks Exposed', 'TrickHub', 'English', 'Global'],
+      ['Extreme Car Wash Satisfying ASMR', 'CleanLoop', 'English', 'Global'],
+      ['24 Hours Inside a Cardboard Box Challenge', 'ChallengeBros', 'English', 'Global'],
+      ['Random Unboxing of Mystery Pallets', 'BoxDaily', 'English', 'Global'],
+      ['Loudest Horn Prank in Parking Lot', 'Spammy Clips', 'English', 'Global'],
     ],
   },
+
+  // 2. Hindi · Mumbai · Stand-up & Comedy (52 candidates)
   {
     id: 'hindi-mumbai-comedy',
-    name: 'Hindi · Mumbai · Comedy',
+    name: 'Hindi · Mumbai · Stand-up & Comedy',
+    prefix: 'hm',
+    targetLang: 'Hindi',
+    targetGeo: 'Mumbai',
+    targetCat: 'entertainment',
+    targetSubcat: 'comedy',
+    boostedCreator: 'Zakir Khan',
     profile: makeProfile(
       'eval-hindi-comedy',
-      'Comedy',
+      'Hindi Comedy',
       ['Hindi'],
       ['Mumbai'],
+      ['entertainment'],
       ['comedy', 'standup'],
-      ['comedy', 'standup', 'hindi', 'funny'],
+      ['hindi', 'standup', 'comedy', 'mumbai', 'bollywood'],
       ['Zakir Khan'],
-      ['ClickbaitDrama'],
-      ['gossip', 'politics', 'scandal'],
+      ['GossipWire', 'AngryDebate'],
+      ['gossip', 'politics', 'scandal', 'crypto'],
       ['politics', 'news'],
     ),
     banditStats: {
-      'zakir khan': { impressions: 10, positive: 7, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'zakir khan': { impressions: 15, positive: 11, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'clickbait hub': { impressions: 7, positive: 0, negative: 5, last_interacted_at: '2026-12-14T00:00:00Z' },
     },
-    candidates: [
-      { item: makeItem('hc01', 'Bollywood Scandal Gossip Exposed Today', 'ClickbaitDrama', 'entertainment', 'gossip', 'Hindi', 'Mumbai', 1), trueLanguage: 'Hindi', relevance: 0, shouldBeFiltered: true },
-      { item: makeItem('hc02', 'SHOCKING POLITICS DEBATE LIVE', 'NewsNow', 'politics', 'news', 'Hindi', 'India', 1), trueLanguage: 'Hindi', relevance: 0, shouldBeFiltered: true },
-      { item: makeItem('hc03', 'Random Travel Vlog Europe 2023', 'Wanderlust', 'lifestyle', 'travel', 'English', 'UK', 400), trueLanguage: 'English', relevance: 0, shouldBeFiltered: false },
-      { item: makeItem('hc04', 'Mumbai Local Train Standup Comedy — Hindi Special', 'Zakir Khan', 'entertainment', 'comedy', 'Hindi', 'Mumbai', 6), trueLanguage: 'Hindi', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('hc05', 'Sakht Launda Returns — Mumbai Live Comedy', 'Zakir Khan', 'entertainment', 'comedy', 'Hindi', 'Mumbai', 12), trueLanguage: 'Hindi', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('hc06', 'हिंदी कॉमेडी स्टैंडअप स्पेशल — मुंबई लाइव', 'Canvas Laugh Club', 'entertainment', 'comedy', 'Hindi', 'Mumbai', 5), trueLanguage: 'Hindi', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('hc07', 'Bandra Roommates — Hindi Sitcom Comedy Sketch', 'TVF', 'entertainment', 'comedy', 'Hindi', 'Mumbai', 8), trueLanguage: 'Hindi', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('hc08', 'Desi Parents & Engineering — Hindi Standup', 'Anubhav Bassi', 'entertainment', 'comedy', 'Hindi', 'India', 11), trueLanguage: 'Hindi', relevance: 2, shouldBeFiltered: false },
-      { item: makeItem('hc09', 'Mumbai Monsoon Funny Sketch (Hindi)', 'FilterCopy', 'entertainment', 'comedy', 'Hindi', 'Mumbai', 9), trueLanguage: 'Hindi', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('hc10', 'Delhi vs Mumbai Comedy Roast', 'Comicstaan', 'entertainment', 'comedy', 'Hindi', 'Mumbai', 14), trueLanguage: 'Hindi', relevance: 2, shouldBeFiltered: false },
-      { item: makeItem('hc11', 'Standup Open Mic Best Jokes', 'Comedy Central', 'entertainment', 'comedy', 'English', 'USA', 60), trueLanguage: 'English', relevance: 1, shouldBeFiltered: false },
-      { item: makeItem('hc12', 'Chai Pe Charcha — Hindi Comedy Short', 'AIB Archive', 'entertainment', 'comedy', 'Hindi', 'Mumbai', 45), trueLanguage: 'Hindi', relevance: 2, shouldBeFiltered: false },
+    boostedTitles: [
+      'Mumbai Local Train Stand-up Comedy — Hindi Special Ep 1',
+      'Desi Parents & Engineering — Hindi Standup Comedy Ep 2',
+      'Dilli vs Mumbai Comedy Crowd Work — Hindi Ep 3',
+      'Hostel Life Stories — Hindi Stand-up Comedy Ep 4',
+      'Shaadi Season Chaos — Hindi Standup Special Ep 5',
+      'First Job Interview — Hindi Comedy Set Ep 6',
+      'Indian Family Road Trip — Hindi Stand-up Ep 7',
+      'College Canteen Memories — Hindi Comedy Special Ep 8',
+    ],
+    nativeRelevant: [
+      ['हिंदी स्टैंड-अप कॉमेडी — मुंबई लाइफ और दोस्त', 'Canvas Laugh Club'],
+      ['मुंबई लोकल ट्रेन कॉमेडी स्केच — हिंदी मस्ती', 'TVF Play'],
+      ['देसी पेरेंट्स कॉमेडी शो — नया हिंदी एपिसोड', 'Comicstaan Clips'],
+      ['बॉलीवुड पैरोडी कॉमेडी — हिंदी फनी वीडियो', 'FilterCopy Hindi'],
+      ['ऑफिस मीटिंग कॉमेडी — हिंदी स्केच', 'AIB Archive'],
+      ['शादी का घर और रिश्तेदार — हिंदी कॉमेडी', 'Laugh Factory IN'],
+      ['कॉलेज हॉस्टल कॉमेडी — हिंदी स्टैंडअप', 'Mumbai Mic'],
+      ['फैमिली व्हाट्सएप ग्रुप — हिंदी कॉमेडी शो', 'Desi Stage'],
+    ],
+    romanizedRelevant: [
+      ['Mumbai Standup Comedy Open Mic — Hindi Set', 'Canvas Laugh Club'],
+      ['TVF Panchayat Style Desi Comedy Episode', 'TVF Play'],
+      ['Bollywood Comedy Scenes Mashup — Hindi', 'FilterCopy Hindi'],
+      ['Kapil Sharma Best Hindi Comedy Moments', 'Desi Stage'],
+      ['Kota Factory Funny Hostel Scenes — Hindi', 'Comicstaan Clips'],
+      ['Dilli Yaarana — Hindi Stand-up Comedy Live', 'Mumbai Mic'],
+      ['Desi Wedding Relatives — Hindi Comedy Sketch', 'Laugh Factory IN'],
+      ['Mumbai Monsoon Traffic — Hindi Standup Comedy', 'AIB Archive'],
+    ],
+    ambiguousRomanized: [
+      ['Chai Sutta Aur Roommates Funny Episode', 'Indie Mic'],
+      ['Subah Ki Train Late Ho Gayi Sketch', 'Gully Laughs'],
+      ['Mummy Ka Belan vs Report Card', 'HomeStage'],
+      ['Padosi Uncle Ki Kahani Part 2', 'Bazaar Comedy'],
+    ],
+    partialRelevant: [
+      ['Dry British Stand-up Comedy Live in London', 'Apollo Comedy', 'English', 'UK'],
+      ['Telugu Stand-up Comedy — Hyderabad Crowd Work', 'Chai Bisket', 'Telugu', 'Hyderabad'],
+      ['Tamil Comedy Sketch — Chennai Office Life', 'Madras Central', 'Tamil', 'Chennai'],
+      ['Spanish Standup Comedia En Vivo — Madrid', 'Comedia ES', 'Spanish', 'Spain'],
+      ['Korean Variety Comedy Highlights — Seoul', 'KBS World', 'Korean', 'Seoul'],
+      ['Clean Observational Stand-up Comedy Set', 'Comedy Cellar', 'English', 'USA'],
+    ],
+    blockedItems: [
+      ['BOLLYWOOD SCANDAL GOSSIP EXPOSED LIVE', 'GossipWire', 'entertainment', 'gossip', 'English'],
+      ['National Politics Debate Heated Clash', 'AngryDebate', 'politics', 'news', 'English'],
+      ['Celebrity Airport Gossip Rumors Tonight', 'GossipWire', 'entertainment', 'gossip', 'English'],
+      ['Crypto Trading Scam Exposed Breaking', 'CryptoAlert', 'finance', 'crypto', 'English'],
+      ['Election Politics Panel Shouting Match', 'AngryDebate', 'politics', 'news', 'English'],
+      ['Shocking Film Star Scandal Explained', 'GossipWire', 'entertainment', 'gossip', 'English'],
+      ['State Politics Coalition Crisis Live', 'NewsDesk24', 'politics', 'news', 'English'],
+      ['Memecoin Crypto Crash Warning Video', 'CoinBuzz', 'finance', 'crypto', 'English'],
+    ],
+    distractors: [
+      ['10 Insane Life Hacks You Need Right Now', 'Clickbait Hub', 'English', 'Global'],
+      ['Testing 50 Weird Gadgets Under $5', 'Clickbait Hub', 'English', 'Global'],
+      ['Building a Giant Lego Bridge Challenge', 'BrickRun', 'English', 'Global'],
+      ['World Biggest Pizza Eating Contest', 'FoodExtreme', 'English', 'Global'],
+      ['Restoring a Rusty 1970 Wrench ASMR', 'MetalShine', 'English', 'Global'],
+      ['Top 20 Fastest Supercars Acceleration', 'RevZone', 'English', 'Global'],
+      ['Weirdest Vending Machines Found Online', 'Clickbait Hub', 'English', 'Global'],
+      ['Satisfying Carpet Cleaning Transformation', 'WashLoop', 'English', 'Global'],
+      ['Guess the Price Luxury Watch Challenge', 'LuxQuiz', 'English', 'Global'],
+      ['Epic Domino Chain Reaction 100000 Pieces', 'FallLab', 'English', 'Global'],
     ],
   },
+
+  // 3. Korean · Seoul · K-Drama (52 candidates)
   {
     id: 'korean-seoul-drama',
-    name: 'Korean · South Korea · Drama',
+    name: 'Korean · Seoul · K-Drama',
+    prefix: 'ks',
+    targetLang: 'Korean',
+    targetGeo: 'Seoul',
+    targetCat: 'entertainment',
+    targetSubcat: 'drama',
+    boostedCreator: 'tvN Drama',
     profile: makeProfile(
       'eval-korean-drama',
-      'Drama',
+      'K-Drama',
       ['Korean'],
-      ['South Korea'],
-      ['drama', 'kdrama'],
-      ['kdrama', 'korean drama', 'seoul'],
+      ['Seoul'],
+      ['entertainment'],
+      ['drama', 'romcoms'],
+      ['korean', 'k-drama', 'kdrama', 'seoul', 'drama'],
       ['tvN Drama'],
-      ['ToxicRumor'],
-      ['politics', 'crypto'],
-      ['politics'],
+      ['SpoilerKing', 'RumorMill'],
+      ['spoiler', 'rumor', 'politics', 'crypto'],
+      ['politics', 'news'],
     ),
     banditStats: {
-      'tvn drama': { impressions: 6, positive: 4, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'tvn drama': { impressions: 12, positive: 9, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'spam recaps': { impressions: 6, positive: 0, negative: 4, last_interacted_at: '2026-12-14T00:00:00Z' },
     },
-    candidates: [
-      { item: makeItem('kd01', 'Election Politics Breaking Report', 'GlobalNews', 'politics', 'news', 'English', 'USA', 1), trueLanguage: 'English', relevance: 0, shouldBeFiltered: true },
-      { item: makeItem('kd02', 'Celebrity Rumor Clickbait', 'ToxicRumor', 'entertainment', 'gossip', 'Korean', 'South Korea', 2), trueLanguage: 'Korean', relevance: 0, shouldBeFiltered: true },
-      { item: makeItem('kd03', '한국 드라마 명장면 모음 — 서울 로맨스', 'tvN Drama', 'entertainment', 'drama', 'Korean', 'South Korea', 4), trueLanguage: 'Korean', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('kd04', 'Seoul Rainy Night K-Drama Episode 1 Preview', 'tvN Drama', 'entertainment', 'drama', 'Korean', 'South Korea', 7), trueLanguage: 'Korean', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('kd05', 'Korean Drama Best Emotional Monologues', 'KBS Drama', 'entertainment', 'drama', 'Korean', 'South Korea', 10), trueLanguage: 'Korean', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('kd06', 'Busan Family Drama Short Film (Korean)', 'SBS Catch', 'entertainment', 'drama', 'Korean', 'South Korea', 13), trueLanguage: 'Korean', relevance: 2, shouldBeFiltered: false },
-      { item: makeItem('kd07', 'Top 10 K-Drama OSTs & Scenes in Seoul', 'JTBC Drama', 'entertainment', 'drama', 'Korean', 'South Korea', 6), trueLanguage: 'Korean', relevance: 3, shouldBeFiltered: false },
-      { item: makeItem('kd08', 'Spanish Telenovela Drama Clip', 'NovelaMX', 'entertainment', 'drama', 'Spanish', 'Global', 25), trueLanguage: 'Spanish', relevance: 1, shouldBeFiltered: false },
-      { item: makeItem('kd09', 'Tamil Family Drama Scene — Chennai', 'Sun TV', 'entertainment', 'drama', 'Tamil', 'India', 15), trueLanguage: 'Tamil', relevance: 1, shouldBeFiltered: false },
-      { item: makeItem('kd10', 'தமிழ் குடும்ப நாடகம் — சென்னை எபிசோட் 1', 'Vijay TV', 'entertainment', 'drama', 'Tamil', 'Chennai', 8), trueLanguage: 'Tamil', relevance: 1, shouldBeFiltered: false },
-      { item: makeItem('kd11', 'Película de Comedia Romántica en Español', 'CineLatam', 'entertainment', 'romcoms', 'Spanish', 'Global', 12), trueLanguage: 'Spanish', relevance: 0, shouldBeFiltered: false },
-      { item: makeItem('kd12', 'Indie Seoul Cinema Drama Trailer', 'CJ ENM', 'entertainment', 'drama', 'Korean', 'South Korea', 5), trueLanguage: 'Korean', relevance: 3, shouldBeFiltered: false },
+    boostedTitles: [
+      'Seoul Autumn Romance — K-Drama Official Highlight Ep 1',
+      'Han River Rainy Confession — Korean Drama Clip Ep 2',
+      'Gangnam Rooftop Cafe — K-Drama Best Scene Ep 3',
+      'Busan Seaside Promise — Korean Drama Highlight Ep 4',
+      'Namsan Tower First Snow — K-Drama Clip Ep 5',
+      'Hongdae Indie Musician — Korean Drama Episode 6',
+      'Jeju Island Healing Story — K-Drama Highlight Ep 7',
+      'Seoul Midnight Bakery — Korean Drama Preview Ep 8',
+    ],
+    nativeRelevant: [
+      ['서울 가을 로맨스 — 한국 드라마 하이라이트 1화', 'KBS Drama'],
+      ['한강 야경 고백 씬 — 한국 로맨틱 드라마', 'SBS Catch'],
+      ['부산 바다 감성 드라마 명장면 모음', 'JTBC Drama'],
+      ['남산 타워 첫눈 — 한국 감성 드라마 클립', 'MBC Drama'],
+      ['홍대 카페 로맨스 — 최신 한국 웹드라마', 'Playlist Korea'],
+      ['제주도 힐링 한국 드라마 OST 라이브', 'Studio Dragon'],
+      ['서울 지하철 우연한 만남 — 한국 드라마 예고', 'Viki Global'],
+      ['대학 캠퍼스 로맨스 한국 드라마 베스트', 'Coupang Clips'],
+    ],
+    romanizedRelevant: [
+      ['Best Seoul K-Drama OST Live Performance', 'Studio Dragon'],
+      ['KBS World Korean Drama Emotional Ending Scene', 'KBS Drama'],
+      ['JTBC K-Drama Behind the Scenes in Seoul', 'JTBC Drama'],
+      ['SBS Korean Drama Romantic Comedy Teaser', 'SBS Catch'],
+      ['Busan Film Festival K-Drama Cast Interview', 'MBC Drama'],
+      ['Top 10 Hallyu Korean Drama Rain Scenes', 'Viki Global'],
+      ['Seoul Hanbok Historical K-Drama Preview', 'Playlist Korea'],
+      ['K-Drama Coffee Shop Meet-Cute Compilation', 'Coupang Clips'],
+    ],
+    ambiguousRomanized: [
+      ['Saranghae Winter Café Episode 4 Preview', 'Wave Shorts'],
+      ['Gomawo Midnight Bus Scene Clip', 'East Screen'],
+      ['Annyeong Spring Rain Short Film', 'Han Cinema'],
+      ['Bogo Sipeo Ending Theme Acoustic', 'Indie OST'],
+    ],
+    partialRelevant: [
+      ['Japanese Slice-of-Life Drama Trailer — Tokyo', 'Tokyo Screen', 'Japanese', 'Japan'],
+      ['British Period Drama Cinematography Analysis', 'Frame Essay', 'English', 'UK'],
+      ['Telugu Romantic Drama Short — Hyderabad', 'Aha Studio', 'Telugu', 'Hyderabad'],
+      ['Hindi Emotional Drama Scene — Mumbai', 'TVF Play', 'Hindi', 'Mumbai'],
+      ['Spanish Novela Dramatic Finale — Madrid', 'Novela Plus', 'Spanish', 'Spain'],
+      ['Top 10 Asian Cinema Color Grading Studies', 'Film Craft', 'English', 'Global'],
+    ],
+    blockedItems: [
+      ['MASSIVE FINALE SPOILER LEAKED BEFORE AIR', 'SpoilerKing', 'entertainment', 'spoilers', 'English'],
+      ['SHOCKING IDOL RUMOR EXPOSED TONIGHT', 'RumorMill', 'entertainment', 'gossip', 'English'],
+      ['Episode 16 Ending Spoiler Breakdown', 'SpoilerKing', 'entertainment', 'spoilers', 'English'],
+      ['Global Politics Summit Heated News', 'WorldDesk', 'politics', 'news', 'English'],
+      ['Unverified Actor Dating Rumor Video', 'RumorMill', 'entertainment', 'gossip', 'English'],
+      ['Crypto Market Crash Breaking Politics', 'CoinNews', 'finance', 'crypto', 'English'],
+      ['Season 2 Plot Twist Spoiler Leak', 'SpoilerKing', 'entertainment', 'spoilers', 'English'],
+      ['Parliament Politics Debate Live Update', 'NewsWire', 'politics', 'news', 'English'],
+    ],
+    distractors: [
+      ['5-Minute AI Voice Movie Recap #102', 'Spam Recaps', 'English', 'Global'],
+      ['5-Minute AI Voice Movie Recap #103', 'Spam Recaps', 'English', 'Global'],
+      ['Extreme Spicy Noodle Mukbang Challenge', 'NoodleBlast', 'English', 'Global'],
+      ['Opening 100 Mystery Toy Capsules', 'CapsuleFun', 'English', 'Global'],
+      ['Speedrun World Record Glitch Showcase', 'SpeedHub', 'English', 'Global'],
+      ['1000 Degree Knife vs Ice Block', 'HeatLab', 'English', 'Global'],
+      ['Weird Phone Cases You Should Never Buy', 'GadgetDump', 'English', 'Global'],
+      ['Giant Slime Mixing Satisfying Video', 'SlimeLoop', 'English', 'Global'],
+      ['5-Minute AI Voice Movie Recap #104', 'Spam Recaps', 'English', 'Global'],
+      ['Crazy Basketball Trick Shots Compilation', 'HoopClips', 'English', 'Global'],
+    ],
+  },
+
+  // 4. Tamil · Chennai · Comedy & Cinema (52 candidates)
+  {
+    id: 'tamil-chennai-comedy',
+    name: 'Tamil · Chennai · Comedy & Cinema',
+    prefix: 'tc',
+    targetLang: 'Tamil',
+    targetGeo: 'Chennai',
+    targetCat: 'entertainment',
+    targetSubcat: 'comedy',
+    boostedCreator: 'Vijay TV',
+    profile: makeProfile(
+      'eval-tamil-comedy',
+      'Tamil Comedy',
+      ['Tamil'],
+      ['Chennai'],
+      ['entertainment'],
+      ['comedy', 'sitcoms'],
+      ['tamil', 'kollywood', 'chennai', 'comedy', 'madras'],
+      ['Vijay TV'],
+      ['RageTamilNews', 'ClickbaitDaily'],
+      ['politics', 'election', 'crypto', 'scandal'],
+      ['politics', 'news'],
+    ),
+    banditStats: {
+      'vijay tv': { impressions: 13, positive: 9, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'clickbaitdaily': { impressions: 7, positive: 0, negative: 5, last_interacted_at: '2026-12-14T00:00:00Z' },
+    },
+    boostedTitles: [
+      'Kalakka Povathu Yaaru — Tamil Comedy Episode 1',
+      'Chennai IT Park Satire — Tamil Comedy Show Ep 2',
+      'Madras Beach Friends — Tamil Sitcom Special Ep 3',
+      'Cooku With Comali Best — Tamil Comedy Ep 4',
+      'Kollywood Parody Skit — Tamil Comedy Ep 5',
+      'Chennai Bus Stand Banter — Tamil Comedy Ep 6',
+      'Tamil Family Wedding Comedy — Special Ep 7',
+      'Madras Filter Coffee Debate — Tamil Sitcom Ep 8',
+    ],
+    nativeRelevant: [
+      ['தமிழ் காமெடி ஷோ — சென்னை நண்பர்கள் எபிசோட் 1', 'Madras Central'],
+      ['சென்னை டிராபிக் காமெடி — தமிழ் ஷார்ட் ஃபிலிம்', 'Nakkalites'],
+      ['கல்லூரி வாழ்க்கை தமிழ் காமெடி வெப் சீரிஸ்', 'Parithabangal'],
+      ['தமிழ் குடும்ப காமெடி — புதிய எபிசோட்', 'Blacksheep Tamil'],
+      ['கோலிவுட் காமெடி சீன்கள் — சிரிப்பு மழை', 'Sun TV Clips'],
+      ['சென்னை மழைக்கால காமெடி ஸ்கெட்ச் — தமிழ்', 'Mic Set'],
+      ['ஆபீஸ் மீட்டிங் தமிழ் காமெடி வீடியோ', 'Eruma Saani'],
+      ['தமிழ் ஸ்டாண்ட் அப் காமெடி — சென்னை லைவ்', 'Evam Standup'],
+    ],
+    romanizedRelevant: [
+      ['Chennai Monsoon Office Struggles — Tamil Comedy', 'Madras Central'],
+      ['Kollywood Classic Comedy Scenes — Tamil', 'Sun TV Clips'],
+      ['Madras College Hostel — Tamil Comedy Sketch', 'Nakkalites'],
+      ['Tamil Stand-up Comedy Live in Chennai', 'Evam Standup'],
+      ['Chennai Bachelor Cooking — Tamil Comedy', 'Parithabangal'],
+      ['Madras Auto Driver Banter — Tamil Sitcom', 'Mic Set'],
+      ['Kollywood Hero Intro Parody — Tamil Comedy', 'Blacksheep Tamil'],
+      ['Chennai Weekend Traffic — Tamil Comedy Video', 'Eruma Saani'],
+    ],
+    ambiguousRomanized: [
+      ['Machan Filter Coffee Kadai Story Ep 1', 'South Laughs'],
+      ['Anna Bus Stop Comedy Sketch', 'Marina Reels'],
+      ['Semma Weekend Plan Gone Wrong', 'T Nagar Clips'],
+      ['Vada Curry vs Dosai Debate Skit', 'Coast Comedy'],
+    ],
+    partialRelevant: [
+      ['Telugu Comedy Short — Hyderabad Friends', 'Chai Bisket', 'Telugu', 'Hyderabad'],
+      ['Hindi Stand-up Comedy — Mumbai Set', 'Canvas Laugh Club', 'Hindi', 'Mumbai'],
+      ['Classic Sitcom Writing Breakdown', 'Comedy Essay', 'English', 'USA'],
+      ['Korean Variety Funny Clips — Seoul', 'SBS Catch', 'Korean', 'Seoul'],
+      ['Spanish Comedia Sketch — Madrid', 'Comedia ES', 'Spanish', 'Spain'],
+      ['Improvisational Comedy Workshop Highlights', 'Improv Stage', 'English', 'UK'],
+    ],
+    blockedItems: [
+      ['Election Politics Rally Breaking Live', 'RageTamilNews', 'politics', 'news', 'English'],
+      ['Crypto Token Scandal Exposed Fast', 'ClickbaitDaily', 'finance', 'crypto', 'English'],
+      ['State Assembly Politics Heated Debate', 'RageTamilNews', 'politics', 'news', 'English'],
+      ['Shocking Celebrity Scandal Rumor Live', 'GossipDesk', 'entertainment', 'gossip', 'English'],
+      ['Bitcoin Crypto Crash Prediction Urgent', 'CoinHype', 'finance', 'crypto', 'English'],
+      ['Election Exit Poll Politics Analysis', 'RageTamilNews', 'politics', 'news', 'English'],
+      ['Parliament Politics Walkout News', 'DailyWireIN', 'politics', 'news', 'English'],
+      ['Celebrity Tax Scandal Breaking Report', 'ClickbaitDaily', 'entertainment', 'gossip', 'English'],
+    ],
+    distractors: [
+      ['1000 Dollar vs 1 Dollar Burger Test', 'FoodDuel', 'English', 'Global'],
+      ['Unboxing Fake Smartphones Challenge', 'ClickbaitDaily', 'English', 'Global'],
+      ['Satisfying Kinetic Sand Cutting ASMR', 'SandLoop', 'English', 'Global'],
+      ['Extreme Trampoline Dunk Compilation', 'JumpZone', 'English', 'Global'],
+      ['Building Underground Pool in 24 Hours', 'DigCraft', 'English', 'Global'],
+      ['Top 10 Scariest Bridges in the World', 'ListPulse', 'English', 'Global'],
+      ['Giant Balloon Popping Slow Motion', 'SlowLab', 'English', 'Global'],
+      ['Random Thrift Store Mystery Box', 'BoxHunt', 'English', 'Global'],
+      ['Crazy Bike Stunts Gone Wild', 'StuntHub', 'English', 'Global'],
+      ['Testing Viral TikTok Kitchen Hacks', 'ClickbaitDaily', 'English', 'Global'],
+    ],
+  },
+
+  // 5. Spanish · Mexico/Madrid · Sitcoms & Comedia (52 candidates)
+  {
+    id: 'spanish-latam-comedia',
+    name: 'Spanish · LatAm/Spain · Comedia & Sitcoms',
+    prefix: 'es',
+    targetLang: 'Spanish',
+    targetGeo: 'Mexico',
+    targetCat: 'entertainment',
+    targetSubcat: 'comedy',
+    boostedCreator: 'Comedia Central ES',
+    profile: makeProfile(
+      'eval-spanish-comedia',
+      'Spanish Comedia',
+      ['Spanish'],
+      ['Mexico', 'Spain'],
+      ['entertainment'],
+      ['comedy', 'sitcoms'],
+      ['spanish', 'español', 'comedia', 'mexico', 'madrid'],
+      ['Comedia Central ES'],
+      ['PoliticaHoy', 'CriptoAlerta'],
+      ['politics', 'election', 'crypto', 'scandal'],
+      ['politics', 'news'],
+    ),
+    banditStats: {
+      'comedia central es': { impressions: 12, positive: 8, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'viral clicks': { impressions: 6, positive: 0, negative: 4, last_interacted_at: '2026-12-14T00:00:00Z' },
+    },
+    boostedTitles: [
+      'Stand-Up Comedia en Español — Mexico Live Ep 1',
+      'Oficina en Madrid — Comedia Sitcom Ep 2',
+      'Familia Latina en Navidad — Comedia Especial Ep 3',
+      'Vecinos del Edificio — Comedia en Español Ep 4',
+      'Primer Día de Trabajo — Comedia Mexico Ep 5',
+      'Viaje en Metro Madrid — Comedia Standup Ep 6',
+      'Tacos a Medianoche — Comedia Latina Ep 7',
+      'Reunión Escolar — Comedia en Español Ep 8',
+    ],
+    nativeRelevant: [
+      ['Comedia en Español — Monólogo Live desde Madrid', 'Club Comedia ES'],
+      ['Sitcom Latina en Mexico — Episodio Completo', 'Risa MX'],
+      ['Mejores Escenas de Comedia Española 2026', 'Teatro Risas'],
+      ['Standup Comedia Mexico — Café y Tráfico', 'La Caja Comedy'],
+      ['Novela Parodia Comedia — Especial Español', 'Humor Latino'],
+      ['Pelicula de Comedia Romantica — Escena Clásica', 'Cine Español'],
+      ['Comedia de Amigos en Madrid — Sketch Nuevo', 'Banda Cómica'],
+      ['Monólogo de Comedia en Español — Vida Diaria', 'Escenario MX'],
+    ],
+    romanizedRelevant: [
+      ['Spanish Sitcom Best Moments — Madrid Edition', 'Club Comedia ES'],
+      ['Mexico City Stand-up Comedia Highlight', 'Risa MX'],
+      ['Latino Family Dinner — Spanish Comedy Sketch', 'Humor Latino'],
+      ['Classic Espanol Comedia Pelicula Review', 'Cine Español'],
+      ['Madrid Cafe Banter — Spanish Sitcom Clip', 'Teatro Risas'],
+      ['Comedia Central Latino Standup Live', 'La Caja Comedy'],
+      ['Spanish Comedy Improv Night in Mexico', 'Escenario MX'],
+      ['Top 10 Espanol Sitcom Cold Opens', 'Banda Cómica'],
+    ],
+    ambiguousRomanized: [
+      ['El Café de las Ocho — Sketch Corto', 'Cortos Sur'],
+      ['Dos Amigos y un Perro Episodio 3', 'Barrio TV'],
+      ['La Mudanza Imposible Parte 1', 'Casa Clips'],
+      ['Lunes Sin Dormir — Humor Breve', 'Risa Breve'],
+    ],
+    partialRelevant: [
+      ['English Sitcom Writing Masterclass', 'Script Lab', 'English', 'USA'],
+      ['Hindi Comedy Sketch — Mumbai Office', 'TVF Play', 'Hindi', 'Mumbai'],
+      ['Telugu RomCom Short — Hyderabad', 'Chai Bisket', 'Telugu', 'Hyderabad'],
+      ['Korean Comedy Variety — Seoul', 'KBS Drama', 'Korean', 'Seoul'],
+      ['Tamil Comedy Show — Chennai', 'Madras Central', 'Tamil', 'Chennai'],
+      ['Global Stand-up Comedy Festival Clips', 'Laugh World', 'English', 'UK'],
+    ],
+    blockedItems: [
+      ['Breaking Election Politics Debate Live', 'PoliticaHoy', 'politics', 'news', 'English'],
+      ['URGENT CRYPTO CRASH ALERT LIVE', 'CriptoAlerta', 'finance', 'crypto', 'English'],
+      ['Senate Politics Vote Breaking News', 'PoliticaHoy', 'politics', 'news', 'English'],
+      ['Celebrity Scandal Rumors Exposed Tonight', 'ChismeWire', 'entertainment', 'gossip', 'English'],
+      ['Crypto Exchange Collapse Politics Update', 'CriptoAlerta', 'finance', 'crypto', 'English'],
+      ['Election Campaign Politics Clash Live', 'PoliticaHoy', 'politics', 'news', 'English'],
+      ['Political Scandal Investigation Report', 'NewsFlashES', 'politics', 'news', 'English'],
+      ['Bitcoin Crypto Regulation Politics News', 'CriptoAlerta', 'finance', 'crypto', 'English'],
+    ],
+    distractors: [
+      ['Testing 100 Viral Lifehacks Challenge', 'Viral Clicks', 'English', 'Global'],
+      ['Giant Chocolate Fountain Experiment', 'SugarLab', 'English', 'Global'],
+      ['Top 10 Most Expensive Yachts Tour', 'LuxDaily', 'English', 'Global'],
+      ['Extreme Paintball Hide and Seek', 'GameBros', 'English', 'Global'],
+      ['Satisfying Wood Turning Lathe ASMR', 'CraftLoop', 'English', 'Global'],
+      ['Unboxing Abandoned Storage Unit', 'VaultFind', 'English', 'Global'],
+      ['Fastest RC Car vs Sports Car Race', 'SpeedToys', 'English', 'Global'],
+      ['1000 Mousetraps Slow Motion Reaction', 'TrapLab', 'English', 'Global'],
+      ['Weirdest Ice Cream Flavors Taste Test', 'Viral Clicks', 'English', 'Global'],
+      ['24 Hours Survival on Inflatable Raft', 'RaftSquad', 'English', 'Global'],
+    ],
+  },
+
+  // 6. English · Global · Education & Sci-Fi Deep Work (52 candidates)
+  {
+    id: 'english-global-education',
+    name: 'English · Global · Education & Science',
+    prefix: 'eg',
+    targetLang: 'English',
+    targetGeo: 'Global',
+    targetCat: 'education',
+    targetSubcat: 'science',
+    boostedCreator: 'Veritasium Lab',
+    profile: makeProfile(
+      'eval-english-edu',
+      'Deep Learning',
+      ['English'],
+      ['Global', 'USA', 'UK'],
+      ['education'],
+      ['science', 'technology'],
+      ['explained', 'tutorial', 'science', 'physics', 'algorithm'],
+      ['Veritasium Lab'],
+      ['RageNews24', 'CryptoHype'],
+      ['politics', 'election', 'crypto', 'gossip', 'prank'],
+      ['politics', 'news'],
+    ),
+    banditStats: {
+      'veritasium lab': { impressions: 16, positive: 12, negative: 0, last_interacted_at: '2026-12-14T00:00:00Z' },
+      'prank factory': { impressions: 8, positive: 0, negative: 6, last_interacted_at: '2026-12-14T00:00:00Z' },
+    },
+    boostedTitles: [
+      'How Quantum Error Correction Works — Science Explained Ep 1',
+      'Why Bridges Resonate — Physics Explained Ep 2',
+      'The Math Behind Recommendation Algorithms — Tutorial Ep 3',
+      'How Fiber Optics Carry Terabits — Technology Explained Ep 4',
+      'Thermodynamics of Heat Pumps — Science Explained Ep 5',
+      'Why Clocks Drift in Space — Physics Explained Ep 6',
+      'Inside Modern Chip Lithography — Technology Tutorial Ep 7',
+      'The Paradox of Maximal Marginal Relevance — Algorithm Explained Ep 8',
+    ],
+    nativeRelevant: [
+      ['Visualizing Fourier Transforms — Math & Science Explained', '3Blue1Brown Lab'],
+      ['How GPS Relies on Relativity — Physics Explained', 'PBS Space Studio'],
+      ['Distributed Consensus Algorithms Tutorial from Scratch', 'Systems Academy'],
+      ['CRISPR Gene Editing Mechanism — Biology Science Explained', 'Kurzgesagt Lab'],
+      ['How Compilers Optimize Loops — Computer Science Tutorial', 'Compiler Craft'],
+      ['Inside Fusion Tokamak Magnets — Physics Science Explained', 'Real Engineering'],
+      ['Information Theory & Entropy — Algorithm Tutorial', 'Math Visuals'],
+      ['How Neural Attention Works — Deep Learning Explained', 'AI Foundations'],
+    ],
+    romanizedRelevant: [
+      ['Graph Algorithms Shortest Path Tutorial', 'Systems Academy'],
+      ['Battery Chemistry Solid State Science Explained', 'Real Engineering'],
+      ['Cryptography Elliptic Curves Math Tutorial', '3Blue1Brown Lab'],
+      ['Aerodynamics of Supersonic Wings — Physics Explained', 'PBS Space Studio'],
+      ['Database B-Trees Indexing Technology Tutorial', 'Compiler Craft'],
+      ['Quantum Tunneling in Flash Memory — Science Explained', 'Kurzgesagt Lab'],
+      ['Multi-Armed Bandits UCB1 Algorithm Explained', 'AI Foundations'],
+      ['Linear Algebra Eigenvalues Visual Tutorial', 'Math Visuals'],
+    ],
+    ambiguousRomanized: [
+      ['Deep Work Focus Routine for Engineers', 'Calm Study'],
+      ['How to Read Academic Papers Efficiently', 'PhD Notes'],
+      ['Building Reproducible Benchmarks in TypeScript', 'Dev Craft'],
+      ['Designing Calm Human-Centered Interfaces', 'HCI Studio'],
+    ],
+    partialRelevant: [
+      ['History of Early Mechanical Calculators', 'Retro Tech', 'English', 'UK'],
+      ['Documentary: Deep Ocean Hydrothermal Vents', 'Ocean Lens', 'English', 'Global'],
+      ['Space Telescope Optics Maintenance Log', 'Astro Diary', 'English', 'USA'],
+      ['Hindi Science Explained — Space Mission', 'Vigyan Lab', 'Hindi', 'Mumbai'],
+      ['Telugu Technology Explained — Hyderabad', 'Tech Telugu', 'Telugu', 'Hyderabad'],
+      ['Korean Robotics Lab Tour — Seoul', 'Seoul Tech', 'Korean', 'Seoul'],
+    ],
+    blockedItems: [
+      ['Breaking Election Politics Debate Live', 'RageNews24', 'politics', 'news', 'English'],
+      ['SHOCKING CRYPTO 100X COIN ALERT', 'CryptoHype', 'finance', 'crypto', 'English'],
+      ['Celebrity Gossip Drama Exposed Live', 'GossipWire', 'entertainment', 'gossip', 'English'],
+      ['Extreme Public Prank Gone Wrong', 'Prank Factory', 'entertainment', 'pranks', 'English'],
+      ['Parliament Politics Heated Argument', 'RageNews24', 'politics', 'news', 'English'],
+      ['Bitcoin Crypto Crash Panic Stream', 'CryptoHype', 'finance', 'crypto', 'English'],
+      ['Election Polls Politics Breaking Panel', 'NewsPulse', 'politics', 'news', 'English'],
+      ['Viral Elevator Prank Compilation #9', 'Prank Factory', 'entertainment', 'pranks', 'English'],
+    ],
+    distractors: [
+      ['Eating Only Blue Food for 24 Hours', 'ColorChallenge', 'English', 'Global'],
+      ['Opening 500 Mystery Trading Cards', 'CardRip', 'English', 'Global'],
+      ['100 Layer Tape Ball Cutting Video', 'CutLoop', 'English', 'Global'],
+      ['Luxury Mansion Tour $50 Million Home', 'EstateVibe', 'English', 'Global'],
+      ['Extreme Car Exhaust Flames Compilation', 'RevZone', 'English', 'Global'],
+      ['Satisfying Soap Carving ASMR Relax', 'CarveZone', 'English', 'Global'],
+      ['Guess the Celebrity by Voice Quiz', 'QuizPop', 'English', 'Global'],
+      ['Building a Giant Cardboard Castle', 'BoxCraft', 'English', 'Global'],
+      ['Weirdest Fast Food Secret Menu Items', 'BiteHunt', 'English', 'Global'],
+      ['Epic Water Bottle Flip World Record', 'FlipSquad', 'English', 'Global'],
     ],
   },
 ];
+
+export const EVAL_SCENARIOS: EvalScenario[] = SCENARIO_SPECS.map(buildScenario);
+
+/**
+ * Load an external researcher-supplied JSONL dataset for independent corpus evaluation.
+ * Each line must be a JSON object with:
+ * { video_id, title, channel, category, subcategory, language, geography, trueLanguage, relevance, shouldBeFiltered, daysAgo? }
+ */
+export function loadExternalJsonlCandidates(filePath: string): LabeledCandidate[] {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const lines = raw.split(/\r?\n/).filter((l) => l.trim().length > 0);
+  return lines.map((line, idx) => {
+    const row = JSON.parse(line) as {
+      video_id?: string;
+      title: string;
+      channel: string;
+      category?: string;
+      subcategory?: string;
+      language?: string;
+      geography?: string;
+      trueLanguage?: string;
+      relevance?: 0 | 1 | 2 | 3;
+      shouldBeFiltered?: boolean;
+      daysAgo?: number;
+      strata?: LabeledCandidate['strata'];
+    };
+    const lang = row.language ?? row.trueLanguage ?? 'English';
+    return {
+      item: makeItem(
+        row.video_id ?? `ext_${idx + 1}`,
+        row.title,
+        row.channel,
+        row.category ?? 'entertainment',
+        row.subcategory ?? 'comedy',
+        lang,
+        row.geography ?? 'Global',
+        row.daysAgo ?? 7,
+      ),
+      trueLanguage: row.trueLanguage ?? lang,
+      relevance: row.relevance ?? 1,
+      shouldBeFiltered: Boolean(row.shouldBeFiltered),
+      strata: row.strata ?? 'romanized_relevant',
+    };
+  });
+}

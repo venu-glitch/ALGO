@@ -89,9 +89,11 @@ pnpm bench
 
 ALGO separates hard deterministic preference enforcement (7-rank lexicographic precedence) from soft Hybrid + MMR + UCB1 reranking (`@algo/preferences`) and provides an offline, reproducible multilingual ablation benchmark (`@algo/eval`).
 
-- [Technical Report (`docs/TECHNICAL_REPORT.md`)](docs/TECHNICAL_REPORT.md) — Formal 7-rank lattice, Hybrid + MMR + UCB1 equations, platform capability taxonomy, and measured offline benchmark results.
+- [Technical Report (`docs/TECHNICAL_REPORT.md`)](docs/TECHNICAL_REPORT.md) — Formal 7-rank lattice, Hybrid + MMR + UCB1 equations, 312-item ablation, bootstrap CIs, and MMR × UCB1 Pareto analysis.
+- [Benchmark Dataset Card (`packages/eval/DATASET_CARD.md`)](packages/eval/DATASET_CARD.md) — Hugging Face / Zenodo-ready dataset schema & `pnpm bench:export` JSONL publisher.
+- [User Study Protocol (`docs/USER_STUDY_PROTOCOL.md`)](docs/USER_STUDY_PROTOCOL.md) — IRB-ready within-subjects HCI/RecSys study design paired with the extension's zero-PII **Export Study JSONL** tool.
 - [Model & System Card (`MODEL_CARD.md`)](MODEL_CARD.md) — Intended use, non-claims, classifier failure modes, bias, and privacy boundaries.
-- [Reproducibility Guide (`REPRODUCIBILITY.md`)](REPRODUCIBILITY.md) — Exact commands to reproduce build, tests, `pnpm bench`, and cross-browser bundles.
+- [Reproducibility Guide (`REPRODUCIBILITY.md`)](REPRODUCIBILITY.md) — Exact commands to reproduce build, tests, `pnpm bench`, `pnpm bench:export`, and cross-browser bundles.
 - [Citation Metadata (`CITATION.cff`)](CITATION.cff) — Machine-readable citation file for academic papers.
 
 ---

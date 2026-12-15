@@ -13,6 +13,7 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "bench": "node dist/cli.js"
+    "bench": "node dist/cli.js",
+    "export-jsonl": "node dist/export-cli.js"
   }
 }

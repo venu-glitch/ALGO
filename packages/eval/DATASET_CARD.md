@@ -1,0 +1,96 @@
+---
+language:
+  - en
+  - te
+  - hi
+  - ta
+  - ko
+  - es
+  - ja
+license: agpl-3.0
+task_categories:
+  - text-classification
+  - ranking
+tags:
+  - recommender-systems
+  - multilingual
+  - reranking
+  - mmr
+  - ucb1
+  - scrutable-recommenders
+  - algorithmic-agency
+pretty_name: ALGO Multilingual Feed Governance & Reranking Benchmark (v1)
+size_categories:
+  - n<1K
+---
+
+# ALGO Multilingual Feed Governance & Reranking Benchmark (v1)
+
+## Dataset Summary
+
+The **ALGO Multilingual Benchmark (`@algo/eval`)** is a structured, reproducible offline evaluation dataset designed to test **scrutable preference enforcement** (7-rank lexicographic filtering), **Hybrid + MMR + UCB1 reranking**, **creator-dominance fairness**, and **deterministic multilingual title/channel classification** across **6 Genre × Language × Region scenarios** and **312 labeled candidates**.
+
+> **Important Scope Notice:** Version 1 (`algo_multilingual_benchmark_v1.jsonl`) is an **offline, hand-labeled synthetic stress-test benchmark** authored to verify algorithmic invariants, hyperparameter Pareto frontiers (\(\lambda \times \epsilon\)), and romanized multilingual failure modes. It is **not** a scraped platform dump and should not be used to make population-level generalization claims without supplementing with an independently collected human-annotated corpus (supported via `loadExternalJsonlCandidates`).
+
+---
+
+## Dataset Structure
+
+Generate the publication-ready JSONL files locally with:
+
+```bash
+pnpm build
+pnpm bench:export
+```
+
+This writes three files to `packages/eval/exports/`:
+1. **`algo_multilingual_benchmark_v1.jsonl`** (312 rows — one labeled candidate per line)
+2. **`algo_scenarios_v1.jsonl`** (6 rows — scenario preference profiles, include/exclude rules, and creator bandit priors)
+3. **`algo_benchmark_results_v1.json`** (full deterministic baseline report: ablations `A0–A3`, paired bootstrap 95% CIs, 12-point Pareto sweep, and per-language F1)
+
+### Candidate Schema (`algo_multilingual_benchmark_v1.jsonl`)
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `scenario_id` | `string` | One of 6 Genre × Language × Region scenarios (`telugu-hyd-romcoms`, `hindi-mumbai-comedy`, `korean-seoul-drama`, `tamil-chennai-comedy`, `spanish-latam-comedia`, `english-global-education`). |
+| `raw_rank` | `int` | Simulated raw platform rank (`1..52`), intentionally placing blocked/spam items near the top. |
+| `video_id` | `string` | Synthetic candidate identifier. |
+| `title` | `string` | Candidate title (native Unicode script, romanized text, ambiguous romanized text, or English). |
+| `channel` | `string` | Candidate creator/channel name. |
+| `category` / `subcategory` | `string` | Ground-truth taxonomy slugs. |
+| `language` / `geography` | `string` | Metadata hint fields. |
+| `true_language` | `string` | Ground-truth language label (`English`, `Telugu`, `Hindi`, `Tamil`, `Korean`, `Spanish`, `Japanese`). |
+| `relevance` | `0 \| 1 \| 2 \| 3` | Graded relevance to the scenario's active preference profile. |
+| `should_be_filtered` | `boolean` | Ground-truth hard-rule exclusion label (`true` if blocked by creator, keyword, or category exclude rule). |
+| `strata` | `string` | Diagnostic slice: `blocked_rule`, `boosted_creator_cluster`, `native_script_relevant`, `romanized_relevant`, `ambiguous_romanized`, `partial_relevant`, or `irrelevant_distractor`. |
+
+---
+
+## Key Benchmark Properties (v1)
+
+- **Creator-Dominance Stress Clusters:** Each scenario includes an 8-video cluster from a single boosted creator (`boosted_creator_cluster`) so MMR diversity (\(\lambda\)) and Creator Gini fairness are meaningfully tested.
+- **Multilingual & Romanized Error Slices:** Includes native scripts (`తెలుగు`, `हिंदी`, `தமிழ்`, `한국어`, `Español`), cued romanized titles, and 24 intentionally cue-free `ambiguous_romanized` titles to measure Stage-1 recall limits honestly.
+
+---
+
+## Publishing on Hugging Face Datasets & Zenodo
+
+### Option A — Hugging Face Hub
+```bash
+pip install huggingface_hub
+huggingface-cli login
+huggingface-cli repo create algo-multilingual-benchmark --type dataset
+huggingface-cli upload <your-hf-username>/algo-multilingual-benchmark packages/eval/DATASET_CARD.md README.md --repo-type dataset
+huggingface-cli upload <your-hf-username>/algo-multilingual-benchmark packages/eval/exports/ data/ --repo-type dataset
+```
+
+### Option B — Zenodo (Permanent DOI)
+1. Connect your public GitHub repo (`venu-glitch/ALGO`) at [zenodo.org/account/settings/github](https://zenodo.org/account/settings/github).
+2. Create a GitHub Release (e.g., `v8.1.0-bench`) attaching `packages/eval/exports/*.jsonl` and `algo_benchmark_results_v1.json`.
+3. Zenodo automatically mints a permanent, citable **DOI** and reads `CITATION.cff`.
+
+---
+
+## License & Citation
+
+Released under **GNU AGPL-3.0** as part of the ALGO repository (`https://github.com/venu-glitch/ALGO`). See root [`CITATION.cff`](../../CITATION.cff).

@@ -1,0 +1,287 @@
+{
+  "totalCandidates": 312,
+  "scenarioCount": 6,
+  "ablations": [
+    {
+      "name": "A0: Raw Platform Order",
+      "ruleCompliancePct": 40,
+      "ndcgAt10": 0,
+      "ildAt10": 0.939,
+      "uniqueCreatorRatioPct": 68.3,
+      "creatorGini": 0.208,
+      "latencyP50Ms": 0.001,
+      "latencyP95Ms": 0.003,
+      "perScenarioNdcg": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "perScenarioGini": [
+        0.23333333333333334,
+        0.23333333333333334,
+        0.17142857142857143,
+        0.22857142857142856,
+        0.22857142857142856,
+        0.15
+      ]
+    },
+    {
+      "name": "A1: 7-Rank Filter Only",
+      "ruleCompliancePct": 100,
+      "ndcgAt10": 0.286,
+      "ildAt10": 0.895,
+      "uniqueCreatorRatioPct": 61.7,
+      "creatorGini": 0.295,
+      "latencyP50Ms": 0.887,
+      "latencyP95Ms": 1.7,
+      "perScenarioNdcg": [
+        0.27267015568947806,
+        0.27267015568947806,
+        0.27267015568947806,
+        0.35106842466815336,
+        0.27267015568947806,
+        0.27267015568947806
+      ],
+      "perScenarioGini": [
+        0.32,
+        0.3,
+        0.3,
+        0.3333333333333333,
+        0.2571428571428571,
+        0.2571428571428571
+      ]
+    },
+    {
+      "name": "A2: 7-Rank + Hybrid (No MMR/UCB1)",
+      "ruleCompliancePct": 100,
+      "ndcgAt10": 1,
+      "ildAt10": 0.612,
+      "uniqueCreatorRatioPct": 30,
+      "creatorGini": 0.467,
+      "latencyP50Ms": 2.554,
+      "latencyP95Ms": 3.722,
+      "perScenarioNdcg": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ],
+      "perScenarioGini": [
+        0.4666666666666667,
+        0.4666666666666667,
+        0.4666666666666667,
+        0.4666666666666667,
+        0.4666666666666667,
+        0.4666666666666667
+      ]
+    },
+    {
+      "name": "A3: Full ALGO (7-Rank + Hybrid + MMR + UCB1)",
+      "ruleCompliancePct": 100,
+      "ndcgAt10": 0.984,
+      "ildAt10": 0.623,
+      "uniqueCreatorRatioPct": 30,
+      "creatorGini": 0.467,
+      "latencyP50Ms": 2.55,
+      "latencyP95Ms": 4.121,
+      "perScenarioNdcg": [
+        1,
+        0.9603250160361273,
+        1,
+        1,
+        1,
+        0.9458352203602566
+      ],
+      "perScenarioGini": [
+        0.4666666666666667,
+        0.4666666666666667,
+        0.4666666666666667,
+        0.4666666666666667,
+        0.4666666666666667,
+        0.4666666666666667
+      ]
+    }
+  ],
+  "bootstrapTests": [
+    {
+      "comparison": "A3 vs A0",
+      "metric": "NDCG@10 (↑)",
+      "meanDelta": 0.9844,
+      "ci95Low": 0.9645,
+      "ci95High": 1,
+      "pValueTwoSided": 0
+    },
+    {
+      "comparison": "A3 vs A1",
+      "metric": "NDCG@10 (↑)",
+      "meanDelta": 0.6986,
+      "ci95Low": 0.674,
+      "ci95High": 0.7207,
+      "pValueTwoSided": 0
+    },
+    {
+      "comparison": "A3 vs A2",
+      "metric": "Creator Gini (↓)",
+      "meanDelta": 0,
+      "ci95Low": 0,
+      "ci95High": 0,
+      "pValueTwoSided": 1
+    }
+  ],
+  "paretoSweep": [
+    {
+      "diversityLambda": 0.55,
+      "exploreRatio": 0,
+      "ndcgAt10": 0.883,
+      "ildAt10": 0.936,
+      "uniqueCreatorRatioPct": 85,
+      "creatorGini": 0.13
+    },
+    {
+      "diversityLambda": 0.55,
+      "exploreRatio": 0.2,
+      "ndcgAt10": 0.883,
+      "ildAt10": 0.944,
+      "uniqueCreatorRatioPct": 86.7,
+      "creatorGini": 0.117
+    },
+    {
+      "diversityLambda": 0.55,
+      "exploreRatio": 0.4,
+      "ndcgAt10": 0.883,
+      "ildAt10": 0.949,
+      "uniqueCreatorRatioPct": 88.3,
+      "creatorGini": 0.103
+    },
+    {
+      "diversityLambda": 0.72,
+      "exploreRatio": 0,
+      "ndcgAt10": 0.988,
+      "ildAt10": 0.623,
+      "uniqueCreatorRatioPct": 30,
+      "creatorGini": 0.467
+    },
+    {
+      "diversityLambda": 0.72,
+      "exploreRatio": 0.2,
+      "ndcgAt10": 0.984,
+      "ildAt10": 0.623,
+      "uniqueCreatorRatioPct": 30,
+      "creatorGini": 0.467
+    },
+    {
+      "diversityLambda": 0.72,
+      "exploreRatio": 0.4,
+      "ndcgAt10": 0.952,
+      "ildAt10": 0.835,
+      "uniqueCreatorRatioPct": 60,
+      "creatorGini": 0.333
+    },
+    {
+      "diversityLambda": 0.85,
+      "exploreRatio": 0,
+      "ndcgAt10": 0.988,
+      "ildAt10": 0.621,
+      "uniqueCreatorRatioPct": 30,
+      "creatorGini": 0.467
+    },
+    {
+      "diversityLambda": 0.85,
+      "exploreRatio": 0.2,
+      "ndcgAt10": 0.984,
+      "ildAt10": 0.621,
+      "uniqueCreatorRatioPct": 30,
+      "creatorGini": 0.467
+    },
+    {
+      "diversityLambda": 0.85,
+      "exploreRatio": 0.4,
+      "ndcgAt10": 0.965,
+      "ildAt10": 0.831,
+      "uniqueCreatorRatioPct": 60,
+      "creatorGini": 0.333
+    },
+    {
+      "diversityLambda": 0.95,
+      "exploreRatio": 0,
+      "ndcgAt10": 1,
+      "ildAt10": 0.612,
+      "uniqueCreatorRatioPct": 30,
+      "creatorGini": 0.467
+    },
+    {
+      "diversityLambda": 0.95,
+      "exploreRatio": 0.2,
+      "ndcgAt10": 1,
+      "ildAt10": 0.608,
+      "uniqueCreatorRatioPct": 30,
+      "creatorGini": 0.467
+    },
+    {
+      "diversityLambda": 0.95,
+      "exploreRatio": 0.4,
+      "ndcgAt10": 0.988,
+      "ildAt10": 0.82,
+      "uniqueCreatorRatioPct": 60,
+      "creatorGini": 0.333
+    }
+  ],
+  "languageMetrics": [
+    {
+      "language": "English",
+      "support": 149,
+      "precision": 0.881,
+      "recall": 0.993,
+      "f1": 0.934
+    },
+    {
+      "language": "Hindi",
+      "support": 33,
+      "precision": 0.967,
+      "recall": 0.879,
+      "f1": 0.921
+    },
+    {
+      "language": "Japanese",
+      "support": 1,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1
+    },
+    {
+      "language": "Korean",
+      "support": 33,
+      "precision": 1,
+      "recall": 0.879,
+      "f1": 0.935
+    },
+    {
+      "language": "Spanish",
+      "support": 32,
+      "precision": 1,
+      "recall": 0.875,
+      "f1": 0.933
+    },
+    {
+      "language": "Tamil",
+      "support": 31,
+      "precision": 1,
+      "recall": 0.871,
+      "f1": 0.931
+    },
+    {
+      "language": "Telugu",
+      "support": 33,
+      "precision": 1,
+      "recall": 0.879,
+      "f1": 0.935
+    }
+  ],
+  "macroF1": 0.941,
+  "microF1": 0.933
+}
