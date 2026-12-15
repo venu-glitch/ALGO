@@ -6,22 +6,35 @@
   <title>ALGO DETOX — Your Feed. Your Rules.</title>
   <link rel="stylesheet" href="algo-theme.css" />
   <style>
+    html,
     body {
       width: 380px;
-      max-width: 100vw;
+      min-width: 380px;
+      height: 580px;
       min-height: 540px;
       max-height: 600px;
-      display: flex;
-      flex-direction: column;
+      margin: 0;
+      padding: 0;
       background: var(--algo-white);
       overflow: hidden;
     }
 
-    @media (max-width: 420px), (pointer: coarse) {
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Apply full-viewport touch sizing ONLY on mobile touch devices, never on desktop 380px popups */
+    @media (hover: none) and (pointer: coarse) {
+      html,
       body {
         width: 100vw;
+        min-width: 100vw;
+        height: 100dvh;
         min-height: 100dvh;
         max-height: 100dvh;
+      }
+      body {
         padding-bottom: env(safe-area-inset-bottom, 0px);
       }
       .algo-btn,
