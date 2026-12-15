@@ -1,4 +1,4 @@
-# ALGO — Your Feed. Your Rules.
+# ALGO DETOX — Your Feed. Your Rules.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-orange.svg)](LICENSE)
 [![Extension: v8.1](https://img.shields.io/badge/Extension-v8.1-FF7417.svg)](#browser-extension-targets)

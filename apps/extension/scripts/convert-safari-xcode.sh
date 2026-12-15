@@ -23,7 +23,7 @@ fi
 
 xcrun safari-web-extension-converter "$SAFARI_DIST" \
   --project-location "$OUT_DIR" \
-  --app-name "ALGO Safari" \
+  --app-name "ALGO DETOX" \
   --bundle-identifier "com.algo.yourfeed.safari" \
   --swift \
   --no-open \
