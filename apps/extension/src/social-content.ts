@@ -715,10 +715,27 @@ function updateFloatingPill(): void {
       'white-space:nowrap',
     ].join(';');
     pill.title = 'Click to open ALGO Control Center';
-    pill.onclick = () => window.open(apiBase, '_blank');
+    pill.onclick = () => {
+      try {
+        const u = new URL(apiBase);
+        const safe =
+          u.protocol === 'https:' ||
+          (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'));
+        window.open(safe ? u.href : 'https://github.com/venu-glitch/ALGO', '_blank', 'noopener,noreferrer');
+      } catch {
+        window.open('https://github.com/venu-glitch/ALGO', '_blank', 'noopener,noreferrer');
+      }
+    };
     document.body.appendChild(pill);
   }
 
+  const esc = (s: string) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   const detoxBadge = strictDetox
     ? '<span style="background:#FFF0E4;color:#FF7417;padding:1px 6px;border-radius:999px;font-size:10px;border:1px solid rgba(255,116,23,0.3);">DETOX</span>'
     : '';
@@ -727,8 +744,8 @@ function updateFloatingPill(): void {
   const verb = filterMode === 'hide' ? 'filtered' : 'dimmed';
   pill.innerHTML = `
     <span style="width:8px;height:8px;border-radius:50%;background:#FF7417;display:inline-block;"></span>
-    <span>ALGO &middot; ${surfaceLabel}</span>
-    <span style="color:#77716B;">${currentProfile.name}</span>
+    <span>ALGO &middot; ${esc(surfaceLabel)}</span>
+    <span style="color:#77716B;">${esc(currentProfile.name)}</span>
     ${detoxBadge}
     <span style="color:#77716B;">${scannedCount} scanned</span>
     <span style="color:#FF7417;">${hiddenCount} ${verb}</span>

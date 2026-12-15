@@ -14,6 +14,28 @@ const CARD_SELECTORS = [
   'ytm-shorts-lockup-view-model',
 ].join(', ');
 
+function escapeHtml(str: string): string {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function sanitizeSafeUrl(raw: string, fallback = 'https://www.youtube.com/'): string {
+  try {
+    const u = new URL(raw);
+    if (u.protocol === 'https:') return u.href;
+    if (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) {
+      return u.href;
+    }
+  } catch {
+    // invalid URL
+  }
+  return fallback;
+}
+
 let currentProfile: PreferenceProfile | null = null;
 let currentState: ActivePreference | null = null;
 let discoveryItems: DiscoveryItem[] = [];
@@ -231,7 +253,7 @@ function renderNativeHomeFeed(): void {
   left.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
   const childBadge =
     currentProfile!.child_safe_age && currentProfile!.child_safe_age !== 'off'
-      ? `<span style="background:#FF7417;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;">Child-Safe · ${CHILD_SAFE_TIER_META[currentProfile!.child_safe_age].shortLabel}</span>`
+      ? `<span style="background:#FF7417;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;">Child-Safe · ${escapeHtml(CHILD_SAFE_TIER_META[currentProfile!.child_safe_age].shortLabel)}</span>`
       : '';
   const noAiBadge = currentProfile!.block_ai_content
     ? `<span style="background:#171717;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;">No AI Videos</span>`
@@ -239,10 +261,10 @@ function renderNativeHomeFeed(): void {
   left.innerHTML = `
     <span style="display:inline-flex;align-items:center;gap:6px;background:${dark ? '#fff' : '#0f0f0f'};color:${dark ? '#0f0f0f' : '#fff'};padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;">
       <span style="width:7px;height:7px;border-radius:999px;background:#10b981;display:inline-block;"></span>
-      ${currentProfile!.name}
+      ${escapeHtml(currentProfile!.name)}
     </span>
     <span style="background:${mutedBg};padding:6px 12px;border-radius:8px;font-size:13px;font-weight:500;">
-      ${lang} &bull; ${place}
+      ${escapeHtml(lang)} &bull; ${escapeHtml(place)}
     </span>
     ${childBadge}
     ${noAiBadge}
@@ -254,7 +276,8 @@ function renderNativeHomeFeed(): void {
   const openAlgoBtn = document.createElement('button');
   openAlgoBtn.textContent = 'Tune in ALGO ↗';
   openAlgoBtn.style.cssText = `border:none;background:${mutedBg};color:${textColor};padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;`;
-  openAlgoBtn.onclick = () => window.open(apiBase, '_blank');
+  openAlgoBtn.onclick = () =>
+    window.open(sanitizeSafeUrl(apiBase, 'https://github.com/venu-glitch/ALGO'), '_blank', 'noopener,noreferrer');
   right.appendChild(openAlgoBtn);
   header.appendChild(right);
   container.appendChild(header);
@@ -286,9 +309,13 @@ function renderNativeHomeFeed(): void {
     const thumbWrap = document.createElement('div');
     thumbWrap.className = 'algo-yt-thumb-wrap';
     thumbWrap.onclick = openWatch;
+    const safeThumb = sanitizeSafeUrl(
+      item.thumbnail_url,
+      `https://i.ytimg.com/vi/${encodeURIComponent(item.video_id)}/hqdefault.jpg`,
+    );
     thumbWrap.innerHTML = `
-      <img class="algo-yt-thumb" src="${item.thumbnail_url}" alt="" loading="lazy" />
-      <span class="algo-yt-duration">${item.duration || ''}</span>
+      <img class="algo-yt-thumb" src="${escapeHtml(safeThumb)}" alt="" loading="lazy" />
+      <span class="algo-yt-duration">${escapeHtml(item.duration || '')}</span>
     `;
     card.appendChild(thumbWrap);
 
@@ -305,7 +332,7 @@ function renderNativeHomeFeed(): void {
         ? `Discovery`
         : `${item.ranking.final_score}% match`
       : '';
-    metaEl.innerHTML = `<span>${item.channel}</span><span style="font-size:11px;opacity:0.8;">${scoreTag}</span>`;
+    metaEl.innerHTML = `<span>${escapeHtml(item.channel)}</span><span style="font-size:11px;opacity:0.8;">${escapeHtml(scoreTag)}</span>`;
     card.appendChild(metaEl);
 
     const actions = document.createElement('div');
@@ -599,8 +626,8 @@ function scanYouTubeShorts(): void {
             'position:absolute;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(23,23,23,0.92);color:#FFFFFF;padding:24px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:auto;';
           overlay.innerHTML = `
             <div style="display:inline-flex;align-items:center;gap:6px;background:#FF7417;color:#fff;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:700;">ALGO DETOX · Filtered Short</div>
-            <div style="font-size:14px;font-weight:700;max-width:300px;line-height:1.35;">${meta.title.slice(0, 90)}</div>
-            <div style="font-size:12px;color:#E9DCCB;">${reasonText}</div>
+            <div style="font-size:14px;font-weight:700;max-width:300px;line-height:1.35;">${escapeHtml(meta.title.slice(0, 90))}</div>
+            <div style="font-size:12px;color:#E9DCCB;">${escapeHtml(reasonText)}</div>
           `;
 
           const btnRow = document.createElement('div');
@@ -690,8 +717,9 @@ function updateFloatingPill(): void {
     const statusSpan = document.createElement('span');
     statusSpan.style.cssText = 'display:inline-flex;align-items:center;gap:8px;cursor:pointer;';
     statusSpan.title = 'Open ALGO DETOX Control Center';
-    statusSpan.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:#FF7417;display:inline-block;"></span><span>ALGO DETOX &middot; ${currentProfile.name}</span><span style="color:#77716B;">&middot; ${surfaceLabel}</span>`;
-    statusSpan.onclick = () => window.open(apiBase, '_blank');
+    statusSpan.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:#FF7417;display:inline-block;"></span><span>ALGO DETOX &middot; ${escapeHtml(currentProfile.name)}</span><span style="color:#77716B;">&middot; ${escapeHtml(surfaceLabel)}</span>`;
+    statusSpan.onclick = () =>
+      window.open(sanitizeSafeUrl(apiBase, 'https://github.com/venu-glitch/ALGO'), '_blank', 'noopener,noreferrer');
     pill.appendChild(statusSpan);
   } finally {
     isMutatingAlgoDom = false;
@@ -731,7 +759,7 @@ function applyFilterToCard(card: HTMLElement): void {
       overlay.className = 'algo-filter-overlay';
       overlay.style.cssText =
         'position:absolute;inset:6px;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(15,23,42,0.88);color:#fff;padding:8px 12px;border-radius:10px;font-size:12px;font-family:system-ui,sans-serif;pointer-events:auto;';
-      overlay.innerHTML = `<span><strong>ALGO Filtered</strong> (Rank ${evaluation.matched_rule.rank}): ${evaluation.matched_rule.matched_value}</span>`;
+      overlay.innerHTML = `<span><strong>ALGO Filtered</strong> (Rank ${Number(evaluation.matched_rule.rank) || 0}): ${escapeHtml(evaluation.matched_rule.matched_value)}</span>`;
 
       const btn = document.createElement('button');
       btn.textContent = 'Show';

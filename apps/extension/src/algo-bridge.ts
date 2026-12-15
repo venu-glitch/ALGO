@@ -15,9 +15,9 @@ function pushStoredSnapshot(): void {
 // 1. Push any already-loaded state immediately when the ALGO tab opens or extension reloads
 pushStoredSnapshot();
 
-// 2. Listen for live mode switches from the ALGO Web App
+// 2. Listen for live mode switches from the ALGO Web App (strict same-origin check)
 window.addEventListener('message', (event) => {
-  if (event.source !== window) return;
+  if (event.source !== window || event.origin !== window.location.origin) return;
   if (event.data?.type === 'ALGO_WEB_STATE_SYNC' && event.data.payload) {
     chrome.runtime
       .sendMessage({

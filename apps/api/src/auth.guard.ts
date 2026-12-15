@@ -7,7 +7,18 @@ import {
 } from '@nestjs/common';
 import * as jwt from 'jsonwebtoken';
 
-export const JWT_SECRET = process.env.JWT_SECRET || 'algo-dev-secret-change-in-production-32chars';
+function resolveJwtSecret(): string {
+  const configured = process.env.JWT_SECRET?.trim();
+  if (configured && configured.length >= 32) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET must be set to a random string of at least 32 characters in production.');
+  }
+  return configured || 'algo-dev-secret-change-in-production-32chars';
+}
+
+export const JWT_SECRET = resolveJwtSecret();
 
 export interface JwtPayload {
   sub: string;
