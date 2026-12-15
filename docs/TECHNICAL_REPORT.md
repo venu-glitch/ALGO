@@ -118,6 +118,8 @@ A central engineering honesty principle of ALGO is distinguishing **ALGO-owned f
 
 ## 6. Offline Benchmark, Ablation & Pareto Evaluation
 
+![ALGO DETOX v8.2.0 Offline Multilingual & Safety Benchmark](./media/algo-benchmark-v8.2.0.png)
+
 To make ALGO's core filtering, ranking, and multilingual classification claims reproducible, `packages/eval` implements a deterministic offline benchmark runnable via `pnpm bench` and exportable to Hugging Face / Zenodo JSONL format via `pnpm bench:export` (documented in `packages/eval/DATASET_CARD.md`).
 
 > **Methodological Caveat:** The bundled v1 dataset (`packages/eval/src/dataset.ts`) is an **offline, hand-labeled synthetic stress-test benchmark** (**7 scenarios — 6 multilingual Genre × Language × Region scenarios plus 1 Child-Safe Ages 4–7 + No AI Videos Shield scenario — totaling 364 labeled candidates across 7 languages**, including 8-item boosted-creator dominance clusters and cue-free romanized titles). It is designed to verify algorithmic invariants, safety guardrails, hyperparameter Pareto frontiers, and classifier failure modes — not to replace a population-representative human-annotated corpus (supported externally via `loadExternalJsonlCandidates`).

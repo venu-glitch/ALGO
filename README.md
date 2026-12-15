@@ -90,6 +90,8 @@ pnpm bench
 
 ## Research Artifacts & Reproducibility
 
+![ALGO DETOX v8.2.0 Offline Multilingual & Safety Benchmark](docs/media/algo-benchmark-v8.2.0.png)
+
 ALGO separates hard deterministic preference enforcement (7-rank lexicographic precedence) from soft Hybrid + MMR + UCB1 reranking (`@algo/preferences`) and provides an offline, reproducible multilingual ablation benchmark (`@algo/eval`).
 
 - [Technical Report (`docs/TECHNICAL_REPORT.md`)](docs/TECHNICAL_REPORT.md) — Formal 7-rank + Child-Safe/No-AI lattice, Hybrid + MMR + UCB1 equations, 364-item / 7-scenario ablation, bootstrap CIs, and MMR × UCB1 Pareto analysis.
