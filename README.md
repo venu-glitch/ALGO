@@ -127,5 +127,5 @@ ALGO separates hard deterministic preference enforcement (7-rank lexicographic p
 
 ## Contact
 
-- **Email:** [Venu@vibecure.com](mailto:Venu@vibecure.com) (support, research collaboration, and commercial licensing inquiries)
+- **Email:** [venu@vibesecure.com](mailto:venu@vibesecure.com) (support, research collaboration, and commercial licensing inquiries)
 - **GitHub:** [github.com/venu-glitch/ALGO](https://github.com/venu-glitch/ALGO)

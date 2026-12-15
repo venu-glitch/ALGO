@@ -25,4 +25,4 @@ When you use the ALGO browser extension, the following data is stored locally in
 You can clear all stored ALGO data at any time via **Manager → Settings → Factory Reset**, or by uninstalling the extension.
 
 ## 5. Contact
-For privacy questions or security disclosures, email **[Venu@vibecure.com](mailto:Venu@vibecure.com)** or open an issue at [https://github.com/venu-glitch/ALGO](https://github.com/venu-glitch/ALGO).
+For privacy questions or security disclosures, email **[venu@vibesecure.com](mailto:venu@vibesecure.com)** or open an issue at [https://github.com/venu-glitch/ALGO](https://github.com/venu-glitch/ALGO).
