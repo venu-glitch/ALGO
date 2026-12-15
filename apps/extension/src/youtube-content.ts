@@ -21,6 +21,10 @@ let filterMode: 'hide' | 'dim' = 'hide';
 let autoSteer = true;
 let strictDetox = false;
 let youtubeEnabled = true;
+let shortsScannedCount = 0;
+let lastShortSkipAt = 0;
+let isMutatingAlgoDom = false;
+let shortsMutationTimer: number | null = null;
 let apiBase = 'https://algo--u6uudcs2.preview.devinapps.com';
 let hiddenCount = 0;
 
@@ -364,29 +368,318 @@ function extractCardMetadata(card: Element): { title: string; channel?: string }
   return { title, channel };
 }
 
+function isYouTubeShortsRoute(): boolean {
+  return window.location.pathname.toLowerCase().startsWith('/shorts');
+}
+
+function advanceToNextShort(): void {
+  const now = Date.now();
+  if (now - lastShortSkipAt < 1500) return;
+  lastShortSkipAt = now;
+  const nextBtn = document.querySelector<HTMLButtonElement>(
+    '#navigation-button-down button, button[aria-label="Next video"], button[aria-label*="Next"]',
+  );
+  if (nextBtn) {
+    nextBtn.click();
+    window.setTimeout(() => scanPage(), 450);
+    return;
+  }
+  document.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }),
+  );
+  window.setTimeout(() => scanPage(), 450);
+}
+
+function findVisibleShortsChannelLink(shortEl: HTMLElement): HTMLAnchorElement | null {
+  const selector =
+    'yt-reel-channel-bar-view-model a, ytd-channel-name a, a[href^="/@"], a[href*="/channel/"]';
+  const inside = shortEl.querySelector<HTMLAnchorElement>(selector);
+  if (inside) return inside;
+
+  const scope =
+    shortEl.closest<HTMLElement>(
+      '[is-active], .reel-video-in-sequence, #shorts-inner-container, ytd-shorts',
+    ) || document.body;
+  const candidates = Array.from(scope.querySelectorAll<HTMLAnchorElement>(selector));
+  for (const link of candidates) {
+    const rect = link.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0 && rect.top >= 0 && rect.bottom <= window.innerHeight) {
+      return link;
+    }
+  }
+  return candidates[0] || null;
+}
+
+function extractShortMetadata(shortEl: HTMLElement): { title: string; channel?: string } {
+  const scope =
+    shortEl.closest<HTMLElement>(
+      '[is-active], .reel-video-in-sequence, #shorts-inner-container, ytd-shorts',
+    ) || shortEl;
+  const titleEl =
+    shortEl.querySelector(
+      'yt-shorts-video-title-view-model, h2.ytShortsVideoTitleViewModelShortsVideoTitle, ytd-reel-player-header-renderer h2, #overlay h2, .title',
+    ) ||
+    scope.querySelector(
+      'yt-shorts-video-title-view-model, h2.ytShortsVideoTitleViewModelShortsVideoTitle, ytd-reel-player-header-renderer h2, #overlay h2',
+    );
+  let title = titleEl?.textContent?.trim() || '';
+  const isActive = shortEl.hasAttribute('is-active') || isElementMostlyVisible(shortEl);
+  if (!title && isActive) {
+    title = document.title.replace(/\s*-\s*YouTube\s*$/i, '').trim();
+  }
+  const channelEl = isActive
+    ? findVisibleShortsChannelLink(shortEl)
+    : shortEl.querySelector<HTMLAnchorElement>(
+        'yt-reel-channel-bar-view-model a, ytd-channel-name a, a[href^="/@"], a[href*="/channel/"]',
+      );
+  const rawChannel =
+    channelEl?.textContent?.trim() ||
+    channelEl?.getAttribute('href')?.match(/^\/(@[^/?#]+)/)?.[1] ||
+    '';
+  const channel = rawChannel.replace(/^@/, '') || undefined;
+  return { title: title || channel || 'YouTube Short', channel };
+}
+
+function isElementMostlyVisible(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  if (rect.height === 0 || rect.width === 0) return false;
+  const visibleH = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+  return visibleH > rect.height * 0.45;
+}
+
+function injectShortControls(shortEl: HTMLElement, meta: { title: string; channel?: string }): void {
+  const creator = meta.channel || meta.title;
+  if (!creator) return;
+  const existing = shortEl.querySelector<HTMLElement>('.algo-short-controls');
+  if (existing && existing.dataset.algoCreator === creator) return;
+  existing?.remove();
+
+  const bar = document.createElement('div');
+  bar.className = 'algo-short-controls';
+  bar.dataset.algoCreator = creator;
+  bar.style.cssText =
+    'position:absolute;top:14px;left:14px;z-index:990;display:flex;align-items:center;gap:6px;background:rgba(247,242,236,0.94);color:#171717;padding:5px 9px;border-radius:999px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:11px;font-weight:700;border:1px solid #E9E4DE;box-shadow:0 4px 14px rgba(23,23,23,0.18);pointer-events:auto;';
+
+  const tag = document.createElement('span');
+  tag.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#FF7417;margin-right:5px;"></span>ALGO DETOX`;
+
+  const moreBtn = document.createElement('button');
+  moreBtn.type = 'button';
+  moreBtn.textContent = '+ More';
+  moreBtn.style.cssText =
+    'background:#FF7417;color:#fff;border:0;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;';
+  moreBtn.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    chrome.runtime.sendMessage({
+      type: 'ALGO_YT_FEEDBACK',
+      feedback: {
+        action: 'allow_similar',
+        creator,
+        title: meta.title,
+      },
+    });
+    moreBtn.textContent = 'Boosted ✓';
+  };
+
+  const neverBtn = document.createElement('button');
+  neverBtn.type = 'button';
+  neverBtn.textContent = 'Never show';
+  neverBtn.style.cssText =
+    'background:#FFFFFF;color:#171717;border:1px solid #E9E4DE;border-radius:999px;padding:3px 9px;font-size:11px;font-weight:700;cursor:pointer;';
+  neverBtn.onclick = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    chrome.runtime.sendMessage(
+      {
+        type: 'ALGO_YT_FEEDBACK',
+        feedback: {
+          action: 'hide_similar',
+          creator,
+          title: meta.title,
+        },
+      },
+      () => {
+        scanPage();
+      },
+    );
+  };
+
+  bar.append(tag, moreBtn, neverBtn);
+  const pos = window.getComputedStyle(shortEl).position;
+  if (pos === 'static') shortEl.style.position = 'relative';
+  shortEl.appendChild(bar);
+}
+
+function scanYouTubeShorts(): void {
+  shortsScannedCount = 0;
+  hiddenCount = 0;
+  if (!currentProfile || !youtubeEnabled || !isYouTubeShortsRoute()) return;
+
+  const currentPath = window.location.pathname;
+  isMutatingAlgoDom = true;
+  try {
+    let shortEls = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        'ytd-reel-video-renderer, ytm-reel-video-renderer, reel-video-renderer',
+      ),
+    );
+    if (shortEls.length === 0) {
+      const vids = Array.from(document.querySelectorAll<HTMLVideoElement>('video'));
+      const seen = new Set<HTMLElement>();
+      for (const v of vids) {
+        const host = (v.closest('#shorts-player') || v.parentElement) as HTMLElement | null;
+        if (host && !seen.has(host)) {
+          seen.add(host);
+          shortEls.push(host);
+        }
+      }
+    }
+
+    for (const shortEl of shortEls) {
+      shortsScannedCount += 1;
+      if (shortEl.dataset.algoShortPath !== currentPath) {
+        shortEl.dataset.algoShortPath = currentPath;
+        delete shortEl.dataset.algoBypass;
+        delete shortEl.dataset.algoFilterKey;
+      }
+
+      const meta = extractShortMetadata(shortEl);
+      injectShortControls(shortEl, meta);
+
+      if (shortEl.dataset.algoBypass === '1') {
+        shortEl.querySelector('.algo-filter-overlay')?.remove();
+        shortEl.dataset.algoFilterKey = 'bypass';
+        continue;
+      }
+
+      const { evaluation } = evaluateCardMetadata(currentProfile, meta);
+      const shouldFilter = evaluation.decision === 'filter' || strictDetox;
+      const reasonText =
+        evaluation.decision === 'filter'
+          ? `Rank ${evaluation.matched_rule.rank}: ${evaluation.matched_rule.matched_value}`
+          : 'Strict Detox active (Shorts blocked)';
+
+      const video = shortEl.querySelector<HTMLVideoElement>('video');
+      const filterKey = `${currentPath}:${shouldFilter ? '1' : '0'}:${reasonText}:${meta.title.slice(0, 40)}`;
+
+      if (shouldFilter) {
+        hiddenCount += 1;
+        if (video && !video.paused) {
+          video.pause();
+          video.muted = true;
+        }
+
+        if (shortEl.dataset.algoFilterKey !== filterKey || !shortEl.querySelector('.algo-filter-overlay')) {
+          shortEl.querySelector('.algo-filter-overlay')?.remove();
+          shortEl.dataset.algoFilterKey = filterKey;
+
+          const pos = window.getComputedStyle(shortEl).position;
+          if (pos === 'static') shortEl.style.position = 'relative';
+
+          const overlay = document.createElement('div');
+          overlay.className = 'algo-filter-overlay';
+          overlay.style.cssText =
+            'position:absolute;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(23,23,23,0.92);color:#FFFFFF;padding:24px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;pointer-events:auto;';
+          overlay.innerHTML = `
+            <div style="display:inline-flex;align-items:center;gap:6px;background:#FF7417;color:#fff;padding:4px 12px;border-radius:999px;font-size:11px;font-weight:700;">ALGO DETOX · Filtered Short</div>
+            <div style="font-size:14px;font-weight:700;max-width:300px;line-height:1.35;">${meta.title.slice(0, 90)}</div>
+            <div style="font-size:12px;color:#E9DCCB;">${reasonText}</div>
+          `;
+
+          const btnRow = document.createElement('div');
+          btnRow.style.cssText = 'display:flex;gap:8px;margin-top:4px;';
+
+          const nextBtn = document.createElement('button');
+          nextBtn.type = 'button';
+          nextBtn.textContent = 'Next Short →';
+          nextBtn.style.cssText =
+            'background:#FF7417;color:#fff;border:0;border-radius:999px;padding:8px 16px;font-size:12px;font-weight:700;cursor:pointer;';
+          nextBtn.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            advanceToNextShort();
+          };
+
+          const showBtn = document.createElement('button');
+          showBtn.type = 'button';
+          showBtn.textContent = 'Show';
+          showBtn.style.cssText =
+            'background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(255,255,255,0.28);border-radius:999px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;';
+          showBtn.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            shortEl.dataset.algoBypass = '1';
+            shortEl.dataset.algoFilterKey = 'bypass';
+            overlay.remove();
+            if (video) {
+              video.muted = false;
+              video.play().catch(() => {});
+            }
+          };
+
+          btnRow.append(nextBtn, showBtn);
+          overlay.appendChild(btnRow);
+          shortEl.appendChild(overlay);
+        }
+
+        if (
+          filterMode === 'hide' &&
+          !strictDetox &&
+          (shortEl.hasAttribute('is-active') || isElementMostlyVisible(shortEl))
+        ) {
+          advanceToNextShort();
+        }
+      } else if (shortEl.dataset.algoFilterKey !== 'allow') {
+        shortEl.querySelector('.algo-filter-overlay')?.remove();
+        shortEl.dataset.algoFilterKey = 'allow';
+      }
+    }
+  } finally {
+    isMutatingAlgoDom = false;
+  }
+}
+
 function updateFloatingPill(): void {
   let pill = document.getElementById('algo-floating-pill') as HTMLDivElement | null;
   if (!currentProfile || !youtubeEnabled) {
-    pill?.remove();
+    if (pill) {
+      isMutatingAlgoDom = true;
+      pill.remove();
+      isMutatingAlgoDom = false;
+    }
     return;
   }
-  if (!pill) {
-    pill = document.createElement('div');
-    pill.id = 'algo-floating-pill';
-    pill.style.cssText =
-      'position:fixed;bottom:16px;right:16px;z-index:9999;background:#F7F2EC;color:#171717;padding:8px 14px;border-radius:999px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(23,23,23,0.16);display:flex;align-items:center;gap:8px;border:1px solid #E9E4DE;';
-    document.body.appendChild(pill);
+  const surfaceLabel = isYouTubeShortsRoute()
+    ? `YT Shorts · ${shortsScannedCount} scanned · ${hiddenCount} filtered`
+    : hiddenCount > 0
+      ? `${hiddenCount} filtered`
+      : 'Filtering active';
+  const nextKey = `${currentProfile.name}|${surfaceLabel}`;
+  if (pill && pill.dataset.algoPillKey === nextKey) return;
+
+  isMutatingAlgoDom = true;
+  try {
+    if (!pill) {
+      pill = document.createElement('div');
+      pill.id = 'algo-floating-pill';
+      pill.style.cssText =
+        'position:fixed;bottom:16px;right:16px;z-index:9999;background:#F7F2EC;color:#171717;padding:8px 14px;border-radius:999px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12px;font-weight:600;box-shadow:0 8px 24px rgba(23,23,23,0.16);display:flex;align-items:center;gap:8px;border:1px solid #E9E4DE;';
+      document.body.appendChild(pill);
+    }
+
+    pill.dataset.algoPillKey = nextKey;
+    pill.innerHTML = '';
+
+    const statusSpan = document.createElement('span');
+    statusSpan.style.cssText = 'display:inline-flex;align-items:center;gap:8px;cursor:pointer;';
+    statusSpan.title = 'Open ALGO DETOX Control Center';
+    statusSpan.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:#FF7417;display:inline-block;"></span><span>ALGO DETOX &middot; ${currentProfile.name}</span><span style="color:#77716B;">&middot; ${surfaceLabel}</span>`;
+    statusSpan.onclick = () => window.open(apiBase, '_blank');
+    pill.appendChild(statusSpan);
+  } finally {
+    isMutatingAlgoDom = false;
   }
-
-  const label = hiddenCount > 0 ? `${hiddenCount} filtered` : 'Filtering active';
-  pill.innerHTML = '';
-
-  const statusSpan = document.createElement('span');
-  statusSpan.style.cssText = 'display:inline-flex;align-items:center;gap:8px;cursor:pointer;';
-  statusSpan.title = 'Open ALGO Control Center';
-  statusSpan.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:#FF7417;display:inline-block;"></span><span>ALGO &middot; ${currentProfile.name}</span><span style="color:#77716B;">&middot; ${label}</span>`;
-  statusSpan.onclick = () => window.open(apiBase, '_blank');
-  pill.appendChild(statusSpan);
 }
 
 function applyFilterToCard(card: HTMLElement): void {
@@ -458,7 +751,9 @@ function scanPage(): void {
   renderNativeHomeFeed();
   if (!currentProfile) return;
   hiddenCount = 0;
-  if (window.location.pathname !== '/' || !autoSteer || discoveryItems.length === 0) {
+  if (isYouTubeShortsRoute()) {
+    scanYouTubeShorts();
+  } else if (window.location.pathname !== '/' || !autoSteer || discoveryItems.length === 0) {
     document.querySelectorAll<HTMLElement>(CARD_SELECTORS).forEach(applyFilterToCard);
   }
   updateFloatingPill();
@@ -525,7 +820,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 });
 
 const observer = new MutationObserver((mutations) => {
-  if (!currentProfile) return;
+  if (!currentProfile || isMutatingAlgoDom) return;
+  if (isYouTubeShortsRoute()) {
+    // Ignore mutations originating exclusively from ALGO DETOX's own pill/controls/overlay
+    const hasExternalMutation = mutations.some((m) => {
+      const target = m.target instanceof Element ? m.target : m.target.parentElement;
+      return !target?.closest('#algo-floating-pill, .algo-short-controls, .algo-filter-overlay');
+    });
+    if (!hasExternalMutation) return;
+    if (shortsMutationTimer !== null) window.clearTimeout(shortsMutationTimer);
+    shortsMutationTimer = window.setTimeout(() => {
+      shortsMutationTimer = null;
+      scanYouTubeShorts();
+      updateFloatingPill();
+    }, 250);
+    return;
+  }
   if (window.location.pathname === '/' && autoSteer && discoveryItems.length > 0) {
     renderNativeHomeFeed();
     return;
@@ -548,6 +858,19 @@ const observer = new MutationObserver((mutations) => {
   }
   if (changed) updateFloatingPill();
 });
+
+let shortsScrollTimer: number | null = null;
+window.addEventListener(
+  'scroll',
+  () => {
+    if (!isYouTubeShortsRoute() || !currentProfile) return;
+    if (shortsScrollTimer !== null) window.clearTimeout(shortsScrollTimer);
+    shortsScrollTimer = window.setTimeout(() => {
+      scanPage();
+    }, 250);
+  },
+  true,
+);
 
 document.addEventListener('yt-navigate-finish', () => {
   scanPage();
