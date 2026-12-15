@@ -122,3 +122,10 @@ ALGO separates hard deterministic preference enforcement (7-rank lexicographic p
 - [Privacy Policy](PRIVACY.md)
 - [Contributing Guide](CONTRIBUTING.md)
 - [GNU AGPL-3.0 License](LICENSE)
+
+---
+
+## Contact
+
+- **Email:** [Venu@vibecure.com](mailto:Venu@vibecure.com) (support, research collaboration, and commercial licensing inquiries)
+- **GitHub:** [github.com/venu-glitch/ALGO](https://github.com/venu-glitch/ALGO)
