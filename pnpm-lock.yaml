@@ -138,6 +138,15 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  packages/eval:
+    dependencies:
+      '@algo/preferences':
+        specifier: workspace:*
+        version: link:../preferences
+      '@algo/shared':
+        specifier: workspace:*
+        version: link:../shared
+
   packages/preferences:
     dependencies:
       '@algo/shared':

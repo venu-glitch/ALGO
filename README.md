@@ -75,11 +75,24 @@ pnpm install
 pnpm build
 pnpm typecheck
 pnpm test
+pnpm bench
 ```
 
 - Start API (`http://localhost:4000`): `pnpm dev:api`
 - Start Web PWA (`http://localhost:5173`): `pnpm dev:web`
 - Build all 3 extension targets: `pnpm --filter @algo/extension build`
+- Run offline multilingual ablation benchmark: `pnpm bench`
+
+---
+
+## Research Artifacts & Reproducibility
+
+ALGO separates hard deterministic preference enforcement (7-rank lexicographic precedence) from soft Hybrid + MMR + UCB1 reranking (`@algo/preferences`) and provides an offline, reproducible multilingual ablation benchmark (`@algo/eval`).
+
+- [Technical Report (`docs/TECHNICAL_REPORT.md`)](docs/TECHNICAL_REPORT.md) — Formal 7-rank lattice, Hybrid + MMR + UCB1 equations, platform capability taxonomy, and measured offline benchmark results.
+- [Model & System Card (`MODEL_CARD.md`)](MODEL_CARD.md) — Intended use, non-claims, classifier failure modes, bias, and privacy boundaries.
+- [Reproducibility Guide (`REPRODUCIBILITY.md`)](REPRODUCIBILITY.md) — Exact commands to reproduce build, tests, `pnpm bench`, and cross-browser bundles.
+- [Citation Metadata (`CITATION.cff`)](CITATION.cff) — Machine-readable citation file for academic papers.
 
 ---
 
@@ -88,11 +101,16 @@ pnpm test
 - ALGO renders its own ranked Home grid on YouTube and filters/auto-skips visible browser DOM items on supported websites.
 - ALGO does **not** rewrite private server-side recommendation algorithms or modify native iOS/Android apps.
 - Instagram, Facebook, and TikTok web adapters are **beta** and depend on live platform DOM structure.
+- The `pnpm bench` dataset (`packages/eval/src/dataset.ts`) is an offline, hand-labeled synthetic regression benchmark — not a population-representative user study.
 
 ---
 
 ## Documentation & License
 
+- [Technical Report](docs/TECHNICAL_REPORT.md)
+- [Model & System Card](MODEL_CARD.md)
+- [Reproducibility Guide](REPRODUCIBILITY.md)
+- [Citation Metadata](CITATION.cff)
 - [Publishing & Open-Source Rollout Guide](docs/PUBLISHING.md)
 - [Privacy Policy](PRIVACY.md)
 - [Contributing Guide](CONTRIBUTING.md)

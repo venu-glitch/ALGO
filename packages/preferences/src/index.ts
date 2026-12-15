@@ -5,8 +5,8 @@ import type {
 } from '@algo/shared';
 import { classifyMetadataDeterministic, getParentCategorySlug } from '@algo/taxonomy';
 
-export { rankDiscoveryFeed } from './ranking';
-export type { RankingOptions } from './ranking';
+export { rankDiscoveryFeed } from './ranking.js';
+export type { RankingOptions } from './ranking.js';
 
 export interface EvaluationOptions {
   excludeConfidenceThreshold?: number;

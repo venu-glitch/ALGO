@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+title: "ALGO: Client-Side Scrutable Preference Enforcement and Hybrid Multilingual Reranking"
+message: "If you use ALGO, its 7-rank preference engine, or the @algo/eval offline benchmark in your research, please cite this software."
+type: software
+version: "8.1.0"
+date-released: "2026-12-15"
+license: MIT
+repository-code: "https://github.com/venu-glitch/ALGO"
+url: "https://github.com/venu-glitch/ALGO"
+authors:
+  - alias: "venu-glitch"
+    name: "Venu"
+keywords:
+  - recommender-systems
+  - scrutable-recommenders
+  - algorithmic-agency
+  - maximal-marginal-relevance
+  - multi-armed-bandit
+  - multilingual-ir
+  - browser-extension
+  - human-computer-interaction

@@ -281,6 +281,57 @@ export function getSubcategoriesFor(primarySlug: string): CategoryDefinition[] {
 }
 
 /**
+ * Deterministic script + romanized lexical language detector (< 0.1ms).
+ * Used when platform metadata does not explicitly supply a language code.
+ */
+export function detectLanguageDeterministic(text: string): { value: string; confidence: number } {
+  if (/[\u0C00-\u0C7F]/.test(text)) return { value: 'te', confidence: 0.96 };
+  if (/[\u0900-\u097F]/.test(text)) return { value: 'hi', confidence: 0.96 };
+  if (/[\u0B80-\u0BFF]/.test(text)) return { value: 'ta', confidence: 0.96 };
+  if (/[\u0D00-\u0D7F]/.test(text)) return { value: 'ml', confidence: 0.96 };
+  if (/[\u0C80-\u0CFF]/.test(text)) return { value: 'kn', confidence: 0.96 };
+  if (/[\uAC00-\uD7AF\u1100-\u11FF]/.test(text)) return { value: 'ko', confidence: 0.96 };
+  if (/[\u3040-\u30FF]/.test(text)) return { value: 'ja', confidence: 0.96 };
+  if (/[\u0600-\u06FF]/.test(text)) return { value: 'ar', confidence: 0.95 };
+
+  const lower = text.toLowerCase();
+  const lexicalRules: Array<{ code: string; pattern: RegExp }> = [
+    {
+      code: 'te',
+      pattern: /\b(telugu|tollywood|hyderabad|banjara hills|prema|pelli|mana oori|jabardasth|etv|aha studio|chai bisket)\b/,
+    },
+    {
+      code: 'hi',
+      pattern: /\b(hindi|bollywood|mumbai|dilli|desi|yaar|baap|standup india|tvf|aib|zakir khan|kapil sharma|panchayat|kota factory)\b/,
+    },
+    {
+      code: 'ta',
+      pattern: /\b(tamil|kollywood|chennai|madras|vijay tv|kalakka povathu)\b/,
+    },
+    {
+      code: 'ko',
+      pattern: /\b(korean|k-drama|kdrama|seoul|tvn|kbs|sbs|jtbc|busan|hanbok|hallyu)\b/,
+    },
+    {
+      code: 'es',
+      pattern: /\b(spanish|español|espanol|comedia|pelicula|novela|latino|madrid|mexico)\b/,
+    },
+    {
+      code: 'ja',
+      pattern: /\b(japanese|tokyo|osaka|shonen|isekai)\b/,
+    },
+  ];
+
+  for (const rule of lexicalRules) {
+    if (rule.pattern.test(lower)) {
+      return { value: rule.code, confidence: 0.85 };
+    }
+  }
+
+  return { value: 'en', confidence: 0.65 };
+}
+
+/**
  * Stage-1 deterministic metadata classifier: extracts topics, subtopics, and evidence
  * from permitted title/channel/tags without calling an LLM (< 5ms).
  */
@@ -339,13 +390,17 @@ export function classifyMetadataDeterministic(input: {
     tone.push('inspirational');
   }
 
+  const detectedLanguage = input.language
+    ? { value: input.language, confidence: 0.95 }
+    : detectLanguageDeterministic([input.title, input.channel ?? '', ...(input.tags ?? [])].join(' '));
+
   return {
     title: input.title,
     creator: input.channel,
     topics: Array.from(topics),
     subtopics: Array.from(subtopics),
     format: 'long_video' as const,
-    language: { value: input.language ?? 'en', confidence: input.language ? 0.95 : 0.7 },
+    language: detectedLanguage,
     geography: input.geography ? { value: input.geography, confidence: 0.85 } : undefined,
     tone,
     confidence: Number(maxConf.toFixed(2)),
