@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -259,21 +260,25 @@ export class AlgoService implements OnModuleInit, OnModuleDestroy {
   }
 
   async demoLogin(): Promise<{ access_token: string; user: User }> {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException('Demo login is disabled in production.');
+    }
     const demoEmail = 'demo@algo.app';
     let user = Object.values(this.storage.db.users).find(
       (u) => u.email === demoEmail && u.status === 'active',
     );
     if (!user) {
       const userId = 'usr_demo_algo';
+      const ephemeralPassword = crypto.randomBytes(32).toString('hex');
       user = {
         user_id: userId,
         email: demoEmail,
-        display_name: 'Venu (Demo)',
+        display_name: 'ALGO Local Demo',
         preferred_language: 'en',
         timezone: 'America/Toronto',
         status: 'active',
         created_at: new Date().toISOString(),
-        password_hash: await bcrypt.hash('AlgoDemo2026!', 8),
+        password_hash: await bcrypt.hash(ephemeralPassword, 10),
       };
       this.storage.db.users[userId] = user;
       this.seedStarterProfiles(userId);

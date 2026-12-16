@@ -198,11 +198,24 @@ export function App() {
   useEffect(() => {
     if (!token) return;
     refreshAll();
-    const es = new EventSource(`${API_BASE}/v1/preferences/stream?token=${encodeURIComponent(token)}`);
-    es.onmessage = () => {
-      refreshAll();
+    let cancelled = false;
+    let es: EventSource | null = null;
+    api
+      .createStreamTicket()
+      .then(({ ticket }) => {
+        if (cancelled) return;
+        es = new EventSource(`${API_BASE}/v1/preferences/stream?ticket=${encodeURIComponent(ticket)}`);
+        es.onmessage = () => {
+          refreshAll();
+        };
+      })
+      .catch(() => {
+        // Fallback: manual refresh still works when SSE ticket cannot be issued
+      });
+    return () => {
+      cancelled = true;
+      es?.close();
     };
-    return () => es.close();
   }, [token]);
 
   const handleAuthSuccess = (res: { access_token: string; user: User }) => {
