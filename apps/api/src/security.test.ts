@@ -3,7 +3,13 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ExecutionContext, ForbiddenException, HttpException, UnauthorizedException } from '@nestjs/common';
 import { JwtAuthGuard, SseStreamGuard, signAccessToken } from './auth.guard';
 import { RateLimit, RateLimitGuard, SlidingWindowRateLimiter, globalRateLimiter } from './rate-limit.guard';
-import { StreamTicketStore, buildPgSslConfig, isOriginAllowed, streamTicketStore } from './security';
+import {
+  StreamTicketStore,
+  buildPgSslConfig,
+  isOriginAllowed,
+  sanitizePgConnectionString,
+  streamTicketStore,
+} from './security';
 import { StorageService } from './storage.service';
 import { AlgoService } from './algo.service';
 import { AiClassifierService } from './ai-classifier.service';
@@ -171,6 +177,14 @@ describe('Stage 2 API security hardening', () => {
       PG_SSL_REJECT_UNAUTHORIZED: 'false',
     });
     expect(prodSsl).toEqual({ rejectUnauthorized: true });
+
+    // Strips sslmode when explicit ssl options are supplied so PG_SSL_CA is preserved
+    const sanitized = sanitizePgConnectionString(
+      'postgresql://algo:pass@db.example.com:5432/algo?sslmode=require&application_name=algo',
+      true,
+    );
+    expect(sanitized).not.toContain('sslmode=');
+    expect(sanitized).toContain('application_name=algo');
 
     // StorageService fails closed in production if DATABASE_URL is missing
     process.env.ALGO_TEST_MODE = '0';

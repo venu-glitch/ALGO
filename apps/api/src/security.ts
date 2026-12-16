@@ -139,3 +139,20 @@ export function buildPgSslConfig(
   }
   return ssl;
 }
+
+export function sanitizePgConnectionString(
+  databaseUrl: string,
+  hasExplicitSsl: boolean,
+): string {
+  if (!hasExplicitSsl) return databaseUrl;
+  try {
+    const parsed = new URL(databaseUrl);
+    // node-postgres parses ?sslmode=... and overrides the explicit `ssl` object,
+    // which would silently discard `PG_SSL_CA` and custom TLS verification settings.
+    parsed.searchParams.delete('sslmode');
+    parsed.searchParams.delete('sslrootcert');
+    return parsed.toString();
+  } catch {
+    return databaseUrl;
+  }
+}

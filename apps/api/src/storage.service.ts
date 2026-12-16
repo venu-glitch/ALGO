@@ -2,7 +2,7 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Pool } from 'pg';
-import { buildPgSslConfig } from './security';
+import { buildPgSslConfig, sanitizePgConnectionString } from './security';
 import type {
   ActivationEvent,
   ActivationResponse,
@@ -62,9 +62,10 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
     const databaseUrl = process.env.DATABASE_URL?.trim();
     if (databaseUrl) {
       try {
+        const ssl = buildPgSslConfig(databaseUrl);
         this.pool = new Pool({
-          connectionString: databaseUrl,
-          ssl: buildPgSslConfig(databaseUrl),
+          connectionString: sanitizePgConnectionString(databaseUrl, ssl !== undefined),
+          ssl,
         });
         await this.pool.query(`
           CREATE TABLE IF NOT EXISTS algo_state (
@@ -132,9 +133,13 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
         .catch((err) => console.error('Failed to persist state to PostgreSQL:', err));
       return;
     }
-    fs.mkdirSync(path.dirname(this.dataFile), { recursive: true });
+    fs.mkdirSync(path.dirname(this.dataFile), { recursive: true, mode: 0o700 });
     const tmpFile = `${this.dataFile}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(this.state, null, 2), 'utf-8');
+    fs.writeFileSync(tmpFile, JSON.stringify(this.state, null, 2), {
+      encoding: 'utf-8',
+      mode: 0o600,
+    });
+    fs.chmodSync(tmpFile, 0o600);
     fs.renameSync(tmpFile, this.dataFile);
   }
 
