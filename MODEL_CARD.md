@@ -1,7 +1,7 @@
 # ALGO DETOX Model & System Card
 
 **System:** ALGO DETOX Preference & Safety Engine (`@algo/preferences`), Deterministic Multilingual Classifier (`@algo/taxonomy`), and Browser Extension (`apps/extension`)  
-**Version:** 8.2.0  
+**Version:** 8.2.2  
 **License:** AGPL-3.0
 
 ---

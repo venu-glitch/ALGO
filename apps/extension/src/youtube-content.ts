@@ -279,7 +279,7 @@ function renderNativeHomeFeed(): void {
   openAlgoBtn.textContent = 'Tune in ALGO ↗';
   openAlgoBtn.style.cssText = `border:none;background:${mutedBg};color:${textColor};padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;`;
   openAlgoBtn.onclick = () =>
-    window.open(sanitizeSafeUrl(apiBase, 'https://github.com/venu-glitch/ALGO'), '_blank', 'noopener,noreferrer');
+    window.open(sanitizeSafeUrl(apiBase, 'https://github.com/venu-glitch/ALGO_DETOX'), '_blank', 'noopener,noreferrer');
   right.appendChild(openAlgoBtn);
   header.appendChild(right);
   container.appendChild(header);
@@ -745,7 +745,7 @@ function updateFloatingPill(): void {
     statusSpan.title = 'Open ALGO DETOX Control Center';
     statusSpan.innerHTML = `<span style="width:8px;height:8px;border-radius:999px;background:#FF7417;display:inline-block;"></span><span>ALGO DETOX &middot; ${escapeHtml(currentProfile.name)}</span><span style="color:#77716B;">&middot; ${escapeHtml(surfaceLabel)}</span>`;
     statusSpan.onclick = () =>
-      window.open(sanitizeSafeUrl(apiBase, 'https://github.com/venu-glitch/ALGO'), '_blank', 'noopener,noreferrer');
+      window.open(sanitizeSafeUrl(apiBase, 'https://github.com/venu-glitch/ALGO_DETOX'), '_blank', 'noopener,noreferrer');
     pill.appendChild(statusSpan);
   } finally {
     isMutatingAlgoDom = false;

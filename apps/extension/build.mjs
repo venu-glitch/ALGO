@@ -98,7 +98,7 @@ fs.writeFileSync(
   JSON.stringify(safariManifest, null, 2) + '\n',
 );
 
-console.log('Built ALGO v8.1 extensions:');
+console.log(`Built ALGO DETOX v${baseManifest.version} extensions:`);
 console.log('  - Chrome / Edge / Kiwi Android -> apps/extension/dist');
 console.log('  - Firefox Android & Desktop    -> apps/extension/dist-firefox');
 console.log('  - iOS / macOS Safari           -> apps/extension/dist-safari');

@@ -12,20 +12,24 @@ This document provides exact instructions to reproduce ALGO's build, type checks
 
 ---
 
-## 2. Clean Build, Typecheck & Test Suite
+## 2. Clean Build, Typecheck, Test & Benchmark Suite
 
-From the repository root:
+From a clean checkout with no pre-existing `dist/` directories:
 
 ```bash
-pnpm install
+git clone https://github.com/venu-glitch/ALGO_DETOX.git
+cd ALGO_DETOX
+pnpm install --frozen-lockfile
 pnpm build
 pnpm typecheck
 pnpm test
+pnpm bench
 ```
 
 Expected results:
-- All 6 workspace packages (`@algo/shared`, `@algo/validation`, `@algo/api-client`, `@algo/taxonomy`, `@algo/preferences`, `@algo/eval`) and 3 apps (`apps/api`, `apps/web`, `apps/extension`) compile with zero errors.
+- All 6 workspace packages (`@algo/shared`, `@algo/validation`, `@algo/api-client`, `@algo/taxonomy`, `@algo/preferences`, `@algo/eval`) resolve cleanly via TypeScript project references (`tsconfig.json`) and compile alongside all 3 apps (`apps/api`, `apps/web`, `apps/extension`) with zero errors.
 - All **33 unit, safety & benchmark invariant tests** pass via Vitest.
+- **Release version source of truth:** `apps/extension/public/manifest.json` (`8.2.2`).
 
 ---
 
