@@ -46,13 +46,13 @@ One curious click on YouTube, Instagram, or TikTok can hijack your feed for week
 
 ## Browser Extension Targets
 
-Running `pnpm --filter @algo/extension build` produces three ready-to-install targets supporting both desktop and mobile web (`m.youtube.com`, `m.instagram.com`, `m.facebook.com`, `m.tiktok.com`):
+Download the prebuilt **v8.2.2** bundles directly from [`releases/v8.2.2/`](releases/v8.2.2/), or run `pnpm --filter @algo/extension build` to build all three targets from source (supporting both desktop and mobile web: `m.youtube.com`, `m.instagram.com`, `m.facebook.com`, `m.tiktok.com`):
 
-| Target Directory | Browsers | Install Method |
+| Target Bundle | Browsers | Install Method |
 | --- | --- | --- |
-| `apps/extension/dist/` | **Chrome, Edge, Brave** (Desktop) & **Kiwi Browser** (Android) | Load unpacked in `chrome://extensions` (Developer mode ON) or load `.zip` in Kiwi Android. |
-| `apps/extension/dist-firefox/` | **Firefox** (Desktop & Android) | Load via `about:debugging` or package as `.xpi` for Firefox Android / AMO. |
-| `apps/extension/dist-safari/` | **Safari** (iOS, iPadOS & macOS) | Run `bash apps/extension/scripts/convert-safari-xcode.sh` on macOS with Xcode. |
+| [`algo-detox-chrome-kiwi-v8.2.2.zip`](releases/v8.2.2/algo-detox-chrome-kiwi-v8.2.2.zip) (`apps/extension/dist/`) | **Chrome, Edge, Brave** (Desktop) & **Kiwi Browser** (Android) | Unzip and load unpacked in `chrome://extensions` (Developer mode ON), or import `.zip` in Kiwi Android. |
+| [`algo-detox-firefox-android-v8.2.2.xpi`](releases/v8.2.2/algo-detox-firefox-android-v8.2.2.xpi) (`apps/extension/dist-firefox/`) | **Firefox** (Desktop & Android) | Load via `about:debugging` on Desktop or install `.xpi` on Firefox Nightly Android / AMO. |
+| [`algo-detox-safari-ios-v8.2.2.zip`](releases/v8.2.2/algo-detox-safari-ios-v8.2.2.zip) (`apps/extension/dist-safari/`) | **Safari** (iOS, iPadOS & macOS) | Unzip and run `bash apps/extension/scripts/convert-safari-xcode.sh` on macOS with Xcode. |
 
 ---
 
