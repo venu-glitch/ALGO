@@ -20,6 +20,7 @@ export const RateLimit = (options: RateLimitOptions) =>
 
 interface Bucket {
   timestamps: number[];
+  windowMs: number;
 }
 
 export class SlidingWindowRateLimiter {
@@ -38,7 +39,7 @@ export class SlidingWindowRateLimiter {
     if (active.length >= limit) {
       const oldest = active[0] ?? now;
       const retryAfterMs = Math.max(1000, oldest + windowMs - now);
-      this.buckets.set(key, { timestamps: active });
+      this.buckets.set(key, { timestamps: active, windowMs });
       return {
         allowed: false,
         remaining: 0,
@@ -47,11 +48,12 @@ export class SlidingWindowRateLimiter {
     }
 
     active.push(now);
-    this.buckets.set(key, { timestamps: active });
+    this.buckets.set(key, { timestamps: active, windowMs });
 
     if (this.buckets.size > 10_000) {
       for (const [bucketKey, bucket] of this.buckets.entries()) {
-        if (bucket.timestamps.every((ts) => ts <= cutoff)) {
+        const bucketCutoff = now - bucket.windowMs;
+        if (bucket.timestamps.every((ts) => ts <= bucketCutoff)) {
           this.buckets.delete(bucketKey);
         }
       }
@@ -85,11 +87,9 @@ export class RateLimitGuard implements CanActivate {
     const req = http.getRequest();
     const res = http.getResponse();
 
-    const forwarded =
-      process.env.TRUST_PROXY === '1' && typeof req.headers?.['x-forwarded-for'] === 'string'
-        ? req.headers['x-forwarded-for'].split(',')[0]?.trim()
-        : undefined;
-    const ip = forwarded || req.ip || req.socket?.remoteAddress || 'unknown';
+    // Relies on Express `trust proxy` (configured in main.ts when TRUST_PROXY=1)
+    // rather than manually trusting the caller-spoofable leftmost X-Forwarded-For entry.
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
     const subject = req.userId ? `user:${req.userId}` : `ip:${ip}`;
     const key = `${options.keyPrefix}:${subject}`;
 

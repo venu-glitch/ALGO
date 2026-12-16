@@ -10,6 +10,9 @@ import { isOriginAllowed } from './security';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.disable('x-powered-by');
+  if (process.env.TRUST_PROXY === '1') {
+    app.set('trust proxy', 1);
+  }
   app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
