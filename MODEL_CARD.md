@@ -19,7 +19,7 @@ ALGO is a **local-first, scrutable preference-enforcement and reranking system**
 ## 2. Out-of-Scope Uses & Explicit Non-Claims
 
 - **Does NOT rewrite server-side algorithms:** ALGO cannot access or modify the private server-side recommendation models of YouTube, Instagram, Facebook, or TikTok. It only reranks ALGO-owned candidate lists and filters/dims/skips items already visible in the browser DOM.
-- **Not a certified parental-control or pixel-level AI-detection guarantee:** ALGO DETOX's **Child-Safe Mode** (`kids_4_7`, `kids_8_12`, `teen_13_16`) and **No AI Videos** shield operate deterministically on visible metadata (titles, creator names, hashtags, and synthetic-content disclosures). They cannot inspect raw video frames/audio or replace OS-level parental controls, and unlabeled AI content without metadata cues will pass through.
+- **Not a certified parental-control or pixel-level AI-detection guarantee:** ALGO DETOX's **Family Filter** (`kids_4_7`, `kids_8_12`, `teen_13_16`) and **AI-Label Filter** operate deterministically on visible metadata (titles, creator names, hashtags, and synthetic-content disclosures). They cannot inspect raw video frames/audio or replace YouTube Kids, OS-level parental controls, or adult supervision; misleading metadata can let inappropriate content through, unlabeled AI content can pass, and legitimate videos discussing AI may be filtered.
 - **Not for automated scraping or bulk harvesting:** ALGO is designed for interactive personal browsing, not bulk data extraction.
 
 ---
@@ -27,8 +27,8 @@ ALGO is a **local-first, scrutable preference-enforcement and reranking system**
 ## 3. Data, Training & Classifier Assumptions
 
 - **Zero Pre-Trained Weights in Stage 1:** `@algo/taxonomy` and `@algo/preferences` are purely deterministic TypeScript modules (Unicode script ranges, curated taxonomy keywords, 7-rank precedence rules, Hybrid + MMR + UCB1 equations). No user data is used to train external models.
-- **Optional Stage-2 LLM Classification (`apps/api`):** Only invoked on server-configured deployments when deterministic confidence is below threshold; never required for the standalone browser extension.
-- **Benchmark Data Caveat:** `packages/eval/src/dataset.ts` is an offline, synthetic, hand-labeled regression dataset (**7 scenarios, 364 candidates across 7 languages**, including a Child-Safe + No AI Videos scenario) used for ablation, safety-guardrail, and invariant testing. Its metrics should not be generalized as population-level accuracy on arbitrary internet video titles.
+- **Optional Stage-2 LLM Classification (`apps/api`):** Only invoked on server-configured deployments when explicitly enabled (`ENABLE_EXTERNAL_LLM_CLASSIFIER=true`); never required for the standalone browser extension.
+- **Synthetic Invariant & Regression Benchmark Caveat:** `packages/eval/src/dataset.ts` is an offline, synthetic, hand-labeled **invariant & regression benchmark** (**7 scenarios, 364 candidates across 7 languages**, with tiny slices such as `Japanese n = 1` that are not reliable per-language estimates). Its metrics verify code invariants and must not be presented as population-level or real-user validation (see `docs/HELD_OUT_DATASET_PLAN.md` and `docs/USER_STUDY_PROTOCOL.md`).
 
 ---
 

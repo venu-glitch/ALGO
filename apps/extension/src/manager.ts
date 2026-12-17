@@ -50,6 +50,7 @@ async function render(): Promise<void> {
     'activeProfile',
     'profiles',
     'discoveryItems',
+    'rankingMode',
     'exploreRatio',
     'filterMode',
     'autoSteer',
@@ -61,6 +62,12 @@ async function render(): Promise<void> {
   const activeProfile = data.activeProfile as PreferenceProfile | null;
   const profiles = (data.profiles as PreferenceProfile[]) || [];
   const discoveryItems = (data.discoveryItems as DiscoveryItem[]) || [];
+  const rankingMode =
+    data.rankingMode === 'focused' ||
+    data.rankingMode === 'balanced' ||
+    data.rankingMode === 'diverse'
+      ? data.rankingMode
+      : 'balanced';
   const exploreRatio = typeof data.exploreRatio === 'number' ? data.exploreRatio : 0.2;
   const filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
   const autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
@@ -398,6 +405,32 @@ async function render(): Promise<void> {
           ${activityLog.length > 0 ? '<button id="mgrClearAct" class="algo-btn algo-btn-secondary">Clear Activity</button>' : ''}
         </div>
       </div>
+      <div class="algo-card-white" style="padding:16px;margin-bottom:14px;">
+        <h2 style="font-size:15px;margin:0 0 4px 0;">Beta Feedback Export (User-Reviewed)</h2>
+        <p class="algo-muted" style="margin:0 0 12px 0;font-size:12px;">
+          Nothing is uploaded automatically. Review the exact JSON below before copying or downloading. Video titles, channel names, URLs, and browsing history are never included automatically.
+        </p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin-bottom:8px;">
+          <select id="fbType" class="algo-select" aria-label="Feedback type">
+            <option value="false_positive">False positive (hid something wanted)</option>
+            <option value="false_negative">False negative (missed unwanted item)</option>
+            <option value="beta_checkin">Beta check-in snapshot</option>
+          </select>
+          <select id="fbSurface" class="algo-select" aria-label="YouTube surface">
+            <option value="youtube_home">YouTube Home</option>
+            <option value="youtube_shorts">YouTube Shorts</option>
+            <option value="popup_or_manager">Popup / Manager</option>
+          </select>
+          <input id="fbSignal" class="algo-input" placeholder="Matched rule / signal (optional)" aria-label="Matched rule or signal" />
+        </div>
+        <textarea id="fbComment" class="algo-input" rows="2" placeholder="Optional comment (do not include personal info)" aria-label="Optional feedback comment" style="width:100%;box-sizing:border-box;margin-bottom:8px;resize:vertical;"></textarea>
+        <div style="font-size:11px;font-weight:700;margin-bottom:4px;">Exact JSON preview to be shared:</div>
+        <pre id="mgrFeedbackPreview" style="margin:0 0 10px 0;padding:10px;border-radius:8px;background:var(--algo-bg-soft,#f6f4f0);font-size:11px;overflow:auto;max-height:170px;"></pre>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" id="mgrCopyFeedback" class="algo-btn algo-btn-primary" style="font-size:12px;">Copy Reviewed JSON</button>
+          <button type="button" id="mgrDownloadFeedback" class="algo-btn algo-btn-secondary" style="font-size:12px;">Download JSON</button>
+        </div>
+      </div>
       <div class="algo-card-white" style="padding:0;overflow:hidden;">
         ${
           activityLog.length > 0
@@ -414,6 +447,67 @@ async function render(): Promise<void> {
         }
       </div>
     `;
+    const buildReviewedFeedback = () => {
+      const fbType = (document.getElementById('fbType') as HTMLSelectElement | null)?.value || 'false_positive';
+      const fbSurface = (document.getElementById('fbSurface') as HTMLSelectElement | null)?.value || 'youtube_home';
+      const fbSignal = ((document.getElementById('fbSignal') as HTMLInputElement | null)?.value || '').trim();
+      const fbComment = ((document.getElementById('fbComment') as HTMLTextAreaElement | null)?.value || '').trim();
+      const profileSwitchCount = activityLog.filter((e) => e.type === 'profile_switch').length;
+      const tempModeCount = activityLog.filter((e) => e.type === 'temp_mode').length;
+      const ruleUpdateCount = activityLog.filter((e) => e.type === 'rule_update').length;
+      return {
+        schema_version: '1.0',
+        record_type: 'beta_feedback_report',
+        exported_hour_utc: `${new Date().toISOString().slice(0, 13)}:00:00Z`,
+        extension_version: chrome.runtime.getManifest?.().version || '8.2.2',
+        report_type: fbType,
+        surface: fbSurface,
+        active_profile_preset: activeProfile.name,
+        ranking_mode: rankingMode,
+        explore_ratio: exploreRatio,
+        filter_mode: filterMode,
+        strict_detox: strictDetox,
+        family_filter_tier: activeProfile.child_safe_age || 'off',
+        ai_label_filter_enabled: Boolean(activeProfile.block_ai_content),
+        matched_rule_or_signal: fbSignal || null,
+        optional_comment: fbComment || null,
+        local_activity_counts: {
+          profile_switches: profileSwitchCount,
+          temporary_mode_uses: tempModeCount,
+          rule_updates: ruleUpdateCount,
+          total_logged_events: activityLog.length,
+        },
+      };
+    };
+
+    const refreshFeedbackPreview = () => {
+      const pre = document.getElementById('mgrFeedbackPreview');
+      if (pre) pre.textContent = JSON.stringify(buildReviewedFeedback(), null, 2);
+    };
+    refreshFeedbackPreview();
+    ['fbType', 'fbSurface', 'fbSignal', 'fbComment'].forEach((id) => {
+      document.getElementById(id)?.addEventListener('input', refreshFeedbackPreview);
+      document.getElementById(id)?.addEventListener('change', refreshFeedbackPreview);
+    });
+    document.getElementById('mgrCopyFeedback')?.addEventListener('click', () => {
+      const text = JSON.stringify(buildReviewedFeedback(), null, 2);
+      navigator.clipboard?.writeText(text).then(
+        () => flash('Copied reviewed feedback JSON to clipboard'),
+        () => flash('Clipboard unavailable — use Download JSON instead'),
+      );
+    });
+    document.getElementById('mgrDownloadFeedback')?.addEventListener('click', () => {
+      const text = `${JSON.stringify(buildReviewedFeedback(), null, 2)}\n`;
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `algo-beta-feedback-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      flash('Downloaded reviewed Beta Feedback JSON');
+    });
+
     document.getElementById('mgrExportStudy')?.addEventListener('click', () => {
       const header = {
         record_type: 'session_snapshot',
