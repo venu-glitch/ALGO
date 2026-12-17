@@ -698,9 +698,11 @@ function scanYouTubeShorts(): void {
                 e.stopPropagation();
                 chrome.runtime.sendMessage({
                   type: 'ALGO_YT_FEEDBACK',
-                  action: 'allow_similar',
-                  title: meta.title,
-                  creator: meta.channel,
+                  feedback: {
+                    action: 'allow_similar',
+                    title: meta.title,
+                    creator: meta.channel,
+                  },
                 });
                 shortEl.dataset.algoBypass = '1';
                 shortEl.dataset.algoFilterKey = 'bypass';
