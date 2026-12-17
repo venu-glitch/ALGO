@@ -687,7 +687,7 @@ function scanYouTubeShorts(): void {
             btnRow.append(homeBtn);
           } else {
             btnRow.append(nextBtn, showBtn);
-            if (meta.channel) {
+            if (evaluation.decision === 'filter' && meta.channel) {
               const allowCreatorBtn = document.createElement('button');
               allowCreatorBtn.type = 'button';
               allowCreatorBtn.textContent = 'Allow creator';
