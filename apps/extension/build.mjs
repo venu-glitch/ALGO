@@ -11,15 +11,21 @@ for (const dir of [distChrome, distFirefox, distSafari]) {
   fs.mkdirSync(dir, { recursive: true });
 }
 
+const isDevBuild = process.argv.includes('--dev') || process.env.ALGO_BUILD_MODE === 'dev';
+
+const entryPoints = [
+  'src/background.ts',
+  'src/youtube-content.ts',
+  'src/social-content.ts',
+  'src/popup.ts',
+  'src/manager.ts',
+];
+if (isDevBuild) {
+  entryPoints.push('src/algo-bridge.ts');
+}
+
 await esbuild.build({
-  entryPoints: [
-    'src/background.ts',
-    'src/youtube-content.ts',
-    'src/social-content.ts',
-    'src/algo-bridge.ts',
-    'src/popup.ts',
-    'src/manager.ts',
-  ],
+  entryPoints,
   bundle: true,
   format: 'iife',
   target: ['chrome114', 'firefox120', 'safari16'],
@@ -29,6 +35,24 @@ await esbuild.build({
 
 const staticFiles = ['popup.html', 'manager.html', 'algo-theme.css'];
 const baseManifest = JSON.parse(fs.readFileSync('public/manifest.json', 'utf8'));
+
+if (isDevBuild) {
+  baseManifest.host_permissions = Array.from(
+    new Set([
+      ...(baseManifest.host_permissions || []),
+      'http://localhost:4000/*',
+      'http://localhost:5173/*',
+    ]),
+  );
+  baseManifest.content_scripts = [
+    ...(baseManifest.content_scripts || []),
+    {
+      matches: ['http://localhost:5173/*'],
+      js: ['algo-bridge.js'],
+      run_at: 'document_idle',
+    },
+  ];
+}
 
 function copyCommonAssets(targetDir) {
   if (targetDir !== distChrome) {
@@ -98,7 +122,9 @@ fs.writeFileSync(
   JSON.stringify(safariManifest, null, 2) + '\n',
 );
 
-console.log(`Built ALGO DETOX v${baseManifest.version} extensions:`);
+console.log(
+  `Built ALGO DETOX v${baseManifest.version} extensions (${isDevBuild ? 'development' : 'production'} manifest):`,
+);
 console.log('  - Chrome / Edge / Kiwi Android -> apps/extension/dist');
 console.log('  - Firefox Android & Desktop    -> apps/extension/dist-firefox');
 console.log('  - iOS / macOS Safari           -> apps/extension/dist-safari');

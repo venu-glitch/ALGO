@@ -158,15 +158,15 @@ async function render(): Promise<void> {
   const childSafeOpts = (['off', 'kids_4_7', 'kids_8_12', 'teen_13_16'] as ChildSafeAgeTier[])
     .map(
       (tier) =>
-        `<option value="${tier}" ${tier === childSafeAge ? 'selected' : ''}>${tier === 'off' ? 'Child-Safe: Off' : escapeHtml(CHILD_SAFE_TIER_META[tier].label)}</option>`,
+        `<option value="${tier}" ${tier === childSafeAge ? 'selected' : ''}>${tier === 'off' ? 'Family Filter: Off' : escapeHtml(CHILD_SAFE_TIER_META[tier].label)}</option>`,
     )
     .join('');
 
   const summaryParts = [
     langValue !== 'Any' ? langValue : null,
     placeValue !== 'Global' ? placeValue : null,
-    childSafeAge !== 'off' ? CHILD_SAFE_TIER_META[childSafeAge].shortLabel : null,
-    blockAiContent ? 'No AI' : null,
+    childSafeAge !== 'off' ? `Family: ${CHILD_SAFE_TIER_META[childSafeAge].shortLabel}` : null,
+    blockAiContent ? 'AI-Label Filter' : null,
     ...includeTopics.slice(0, 2).map(titleCaseTopic),
   ].filter(Boolean);
   const topicSummary = summaryParts.length > 0 ? summaryParts.join(' · ') : 'No topics selected yet';
@@ -193,7 +193,7 @@ async function render(): Promise<void> {
     }
   } else {
     statusDot = 'muted';
-    statusLabel = 'Preferences saved · Open YouTube, IG, FB, or TikTok';
+    statusLabel = 'Preferences saved · Open YouTube Home or Shorts (Chrome MVP)';
   }
 
   const toastHtml = toastText
@@ -225,8 +225,11 @@ async function render(): Promise<void> {
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;padding-top:9px;border-top:1px solid var(--algo-divider);">
-        <select id="childSafeSelect" class="algo-select" aria-label="Child-Safe Age Filter" style="flex:1;padding:6px 8px;font-size:12px;font-weight:600;background:#fff;border-color:${childSafeAge !== 'off' ? 'var(--algo-orange)' : 'var(--algo-border)'};">${childSafeOpts}</select>
-        <button type="button" id="blockAiBtn" aria-pressed="${blockAiContent}" title="Block AI-generated videos, Sora/Midjourney & AI slop" style="flex-shrink:0;padding:6px 11px;border-radius:10px;font-size:12px;font-weight:700;cursor:pointer;border:1px solid ${blockAiContent ? 'var(--algo-orange)' : 'var(--algo-border)'};background:${blockAiContent ? 'var(--algo-orange)' : '#fff'};color:${blockAiContent ? '#fff' : 'var(--algo-text)'};">No AI ${blockAiContent ? 'ON' : 'OFF'}</button>
+        <select id="childSafeSelect" class="algo-select" aria-label="Family Filter (metadata-based)" style="flex:1;padding:6px 8px;font-size:12px;font-weight:600;background:#fff;border-color:${childSafeAge !== 'off' ? 'var(--algo-orange)' : 'var(--algo-border)'};">${childSafeOpts}</select>
+        <button type="button" id="blockAiBtn" aria-pressed="${blockAiContent}" title="Metadata filter for AI labels & AI-slop keywords (unlabelled AI can pass; videos discussing AI can be filtered)" style="flex-shrink:0;padding:6px 10px;border-radius:10px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ${blockAiContent ? 'var(--algo-orange)' : 'var(--algo-border)'};background:${blockAiContent ? 'var(--algo-orange)' : '#fff'};color:${blockAiContent ? '#fff' : 'var(--algo-text)'};">AI-Label ${blockAiContent ? 'ON' : 'OFF'}</button>
+      </div>
+      <div style="font-size:10.5px;line-height:1.35;color:var(--algo-muted);">
+        Metadata-based aid only — does not replace YouTube Kids, OS parental controls, or adult supervision. Unlabelled AI can pass; discussions about AI may be filtered.
       </div>
     </section>
   `;
@@ -638,8 +641,8 @@ async function render(): Promise<void> {
       () => {
         isBusy = false;
         const parts: string[] = [];
-        if (nextAge !== 'off') parts.push(`Child-Safe: ${CHILD_SAFE_TIER_META[nextAge].shortLabel}`);
-        if (nextBlockAi) parts.push('No AI ON');
+        if (nextAge !== 'off') parts.push(`Family Filter: ${CHILD_SAFE_TIER_META[nextAge].shortLabel}`);
+        if (nextBlockAi) parts.push('AI-Label Filter ON');
         showToast(parts.length > 0 ? `${parts.join(' · ')} applied` : 'Safety filters updated');
         void render();
       },

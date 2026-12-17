@@ -2,17 +2,19 @@
   "manifest_version": 3,
   "name": "ALGO DETOX",
   "version": "8.2.2",
-  "description": "Your Feed. Your Rules. Netflix-style Genre, Language & Region controls with real-time filtering and Detox across YouTube, Instagram, Facebook & TikTok on desktop & mobile web.",
+  "description": "Your Feed. Your Rules. Local-first Genre, Language & Region controls with metadata-based Family and AI-label filters for YouTube Home & Shorts.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["storage", "tabs", "alarms"],
+  "permissions": ["storage", "alarms"],
   "options_page": "manager.html",
   "host_permissions": [
     "https://www.youtube.com/*",
-    "https://m.youtube.com/*",
+    "https://m.youtube.com/*"
+  ],
+  "optional_host_permissions": [
     "https://www.instagram.com/*",
     "https://m.instagram.com/*",
     "https://instagram.com/*",
@@ -22,11 +24,7 @@
     "https://web.facebook.com/*",
     "https://www.tiktok.com/*",
     "https://m.tiktok.com/*",
-    "https://tiktok.com/*",
-    "https://algo--u6uudcs2.preview.devinapps.com/*",
-    "http://localhost:4000/*",
-    "http://localhost:4100/*",
-    "http://localhost:5173/*"
+    "https://tiktok.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -47,31 +45,6 @@
         "https://m.youtube.com/*"
       ],
       "js": ["youtube-content.js"],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://www.instagram.com/*",
-        "https://m.instagram.com/*",
-        "https://instagram.com/*",
-        "https://www.facebook.com/*",
-        "https://m.facebook.com/*",
-        "https://touch.facebook.com/*",
-        "https://web.facebook.com/*",
-        "https://www.tiktok.com/*",
-        "https://m.tiktok.com/*",
-        "https://tiktok.com/*"
-      ],
-      "js": ["social-content.js"],
-      "run_at": "document_idle"
-    },
-    {
-      "matches": [
-        "https://algo--u6uudcs2.preview.devinapps.com/*",
-        "http://localhost:5173/*",
-        "http://localhost:4100/*"
-      ],
-      "js": ["algo-bridge.js"],
       "run_at": "document_idle"
     }
   ]

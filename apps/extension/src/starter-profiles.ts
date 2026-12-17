@@ -209,7 +209,8 @@ export function buildStandaloneStarterProfiles(): PreferenceProfile[] {
       profile_id: 'standalone_kids_4_7',
       user_id: 'standalone',
       name: 'Kids 4–7 (Early Learner)',
-      description: 'Child-Safe early learning: rhymes, phonics, gentle cartoons & animals (No AI slop).',
+      description:
+        'Kids Learning Profile (metadata-based Family Filter aid, not a parental-control guarantee; AI-label filter on): rhymes, phonics, gentle cartoons & animals.',
       is_template: true,
       include_rules: {
         categories: ['education', 'entertainment'],
@@ -236,7 +237,8 @@ export function buildStandaloneStarterProfiles(): PreferenceProfile[] {
       profile_id: 'standalone_kids_8_12',
       user_id: 'standalone',
       name: 'Kids 8–12 (Explorer)',
-      description: 'Child-Safe explorer feed: science experiments, space, crafts, math & wildlife (No AI slop).',
+      description:
+        'Kids Learning Profile (metadata-based Family Filter aid, not a parental-control guarantee; AI-label filter on): science experiments, space, crafts, math & wildlife.',
       is_template: true,
       include_rules: {
         categories: ['education', 'science'],

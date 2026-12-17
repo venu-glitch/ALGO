@@ -115,4 +115,51 @@ describe('Child-Safe Mode (Age-Tier Content Filtering)', () => {
     expect(res.evaluation.decision).toBe('allow');
     expect(res.evaluation.matched_rule.rank).toBe(1);
   });
+
+  it('documents metadata-only boundaries: misleading titles & unlabelled AI can pass, while educational videos containing blocked terms report the matched signal', () => {
+    const familyProfile = makeProfile({ child_safe_age: 'kids_4_7', block_ai_content: true });
+
+    // 1. Misleading title with innocent metadata passes metadata-only Family Filter
+    const misleading = evaluateCardMetadata(familyProfile, {
+      title: 'Cute Rainbow Song for Toddlers #kids',
+      channel: 'Random Uploader',
+    });
+    expect(misleading.evaluation.decision).not.toBe('filter');
+
+    // 2. Unlabelled AI video with no disclosure/tool/hashtag passes AI-label metadata filter
+    const unlabelledAi = evaluateCardMetadata(familyProfile, {
+      title: 'Relaxing Rain Over Kyoto Street Ambience 4K',
+      channel: 'Calm Visuals',
+    });
+    expect(unlabelledAi.evaluation.decision).not.toBe('filter');
+
+    // 3. Legitimate educational video discussing AI tools or blocked words is filtered with exact matched signal
+    const educationalAi = evaluateCardMetadata(familyProfile, {
+      title: 'How Midjourney Diffusion Models Work — University Lecture',
+      channel: 'CS Lectures',
+    });
+    expect(educationalAi.evaluation.decision).toBe('filter');
+    expect(educationalAi.evaluation.matched_rule.rule_type).toBe('ai_content_filter');
+    expect(educationalAi.evaluation.matched_rule.matched_value).toContain('midjourney');
+    expect(educationalAi.evaluation.matched_rule.explanation).toContain('midjourney');
+
+    // 4. False-positive recovery: whitelisting the educational creator overrides AI-label & Family exclusions
+    const recoveredProfile = makeProfile({
+      child_safe_age: 'kids_4_7',
+      block_ai_content: true,
+      include_rules: {
+        categories: [],
+        subcategories: [],
+        keywords: [],
+        creators: ['CS Lectures'],
+      },
+    });
+    const recovered = evaluateCardMetadata(recoveredProfile, {
+      title: 'How Midjourney Diffusion Models Work — University Lecture',
+      channel: 'CS Lectures',
+    });
+    expect(recovered.evaluation.decision).toBe('allow');
+    expect(recovered.evaluation.matched_rule.rank).toBe(1);
+    expect(recovered.evaluation.matched_rule.rule_type).toBe('creator_allow');
+  });
 });
