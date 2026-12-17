@@ -1,5 +1,14 @@
-import { CHILD_SAFE_TIER_META } from '@algo/preferences';
-import type { ActivePreference, ChildSafeAgeTier, PreferenceProfile } from '@algo/shared';
+import {
+  CHILD_SAFE_TIER_META,
+  DEFAULT_RANKING_MODE,
+  RANKING_MODE_PRESETS,
+} from '@algo/preferences';
+import type {
+  ActivePreference,
+  ChildSafeAgeTier,
+  PreferenceProfile,
+  RankingMode,
+} from '@algo/shared';
 import {
   AVOID_TOPIC_PRESETS,
   LANGUAGE_OPTIONS,
@@ -108,7 +117,9 @@ async function render(): Promise<void> {
     'activeProfile',
     'activeState',
     'profiles',
+    'rankingMode',
     'exploreRatio',
+    'onboardingDone',
     'filterMode',
     'autoSteer',
     'strictDetox',
@@ -122,7 +133,17 @@ async function render(): Promise<void> {
   const filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
   const autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
   const strictDetox = Boolean(data.strictDetox);
-  const exploreRatio = typeof data.exploreRatio === 'number' ? data.exploreRatio : 0.2;
+  const rankingMode: RankingMode =
+    data.rankingMode === 'focused' ||
+    data.rankingMode === 'balanced' ||
+    data.rankingMode === 'diverse'
+      ? data.rankingMode
+      : DEFAULT_RANKING_MODE;
+  const exploreRatio =
+    typeof data.exploreRatio === 'number'
+      ? data.exploreRatio
+      : RANKING_MODE_PRESETS[rankingMode].exploreRatio;
+  const onboardingDone = data.onboardingDone !== false;
   const tempTimer = (data.tempTimer as TemporaryTimerState | null) || null;
   const enabledPlatforms = {
     youtube: true,
@@ -203,7 +224,33 @@ async function render(): Promise<void> {
   const reloadBtnHtml =
     pageCtx.supported && !pageCtx.scriptReady && !isBusy
       ? `<button type="button" id="reloadTabBtn" style="margin-left:auto;border:1px solid var(--algo-border);background:#fff;color:var(--algo-orange);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;cursor:pointer;">Reload tab</button>`
-      : '';
+      : pageCtx.platform === 'youtube' && !isBusy
+        ? `<button type="button" id="quickPauseYtBtn" style="margin-left:auto;border:1px solid var(--algo-border);background:#fff;color:var(--algo-text);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;cursor:pointer;">${enabledPlatforms.youtube ? 'Pause' : 'Resume'}</button>`
+        : '';
+
+  const onboardingHtml = !onboardingDone
+    ? `
+      <section class="algo-card-white" aria-label="Quick setup" style="border-color:var(--algo-orange);">
+        <div class="section-head" style="margin-bottom:6px;">
+          <span class="section-title">Quick Setup (30 sec)</span>
+          <button type="button" id="skipOnboardingBtn" style="border:0;background:transparent;color:var(--algo-muted);font-size:11px;font-weight:600;cursor:pointer;text-decoration:underline;">Skip</button>
+        </div>
+        <div style="font-size:11px;color:var(--algo-muted);margin-bottom:8px;">Pick your language, region, and starting feed style. Advanced rules live in Manager.</div>
+        <div class="grid-2" style="margin-bottom:8px;">
+          <select id="onboardLang" class="algo-select" aria-label="Setup language">
+            ${['English', 'Telugu', 'Hindi', 'Any'].map((l) => `<option value="${l}" ${l === langValue ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+          <select id="onboardPlace" class="algo-select" aria-label="Setup region">
+            ${['Global', 'India', 'Hyderabad', 'Mumbai', 'USA', 'UK'].map((p) => `<option value="${p}" ${p === placeValue ? 'selected' : ''}>${p}</option>`).join('')}
+          </select>
+        </div>
+        <select id="onboardIntent" class="algo-select" aria-label="Setup starting profile" style="width:100%;margin-bottom:8px;">
+          ${profiles.slice(0, 6).map((p) => `<option value="${escapeHtml(p.profile_id)}" ${p.profile_id === activeProfile.profile_id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+        </select>
+        <button type="button" id="completeOnboardingBtn" class="algo-btn algo-btn-primary" style="width:100%;padding:8px;font-size:12px;">Activate My Feed</button>
+      </section>
+    `
+    : '';
 
   const activeCardHtml = `
     <section class="algo-card" aria-label="Active profile" style="display:flex;flex-direction:column;gap:10px;">
@@ -508,11 +555,24 @@ async function render(): Promise<void> {
           <button id="autoSteerToggle" type="button" class="algo-toggle" role="switch" aria-checked="${autoSteer}" aria-label="Toggle YouTube Home Grid"></button>
         </div>
         <div style="padding-top:8px;border-top:1px solid var(--algo-divider);">
+          <div class="section-head" style="margin-bottom:6px;">
+            <span style="font-size:12px;font-weight:600;">Ranking Mode</span>
+            <span class="section-helper">${RANKING_MODE_PRESETS[rankingMode].label}${rankingMode === 'balanced' ? ' (Recommended)' : ''}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:6px;" role="group" aria-label="Ranking mode">
+            ${(['focused', 'balanced', 'diverse'] as RankingMode[])
+              .map(
+                (m) => `
+              <button type="button" data-ranking-mode="${m}" aria-pressed="${rankingMode === m}" class="algo-btn ${rankingMode === m ? 'algo-btn-primary' : 'algo-btn-secondary'}" style="padding:6px 4px;font-size:11.5px;">${RANKING_MODE_PRESETS[m].label}</button>`,
+              )
+              .join('')}
+          </div>
+          <div class="section-helper" style="margin-bottom:8px;">${escapeHtml(RANKING_MODE_PRESETS[rankingMode].shortDescription)}</div>
           <div class="section-head" style="margin-bottom:4px;">
-            <span style="font-size:12px;font-weight:600;">Match vs. Discovery</span>
+            <span style="font-size:11.5px;font-weight:600;">Fresh picks ratio</span>
             <span id="exploreLabel" class="section-helper">${matchPct}% Core · ${explorePct}% Fresh</span>
           </div>
-          <input id="exploreSlider" type="range" min="0" max="50" step="5" value="${explorePct}" style="width:100%;accent-color:var(--algo-orange);" />
+          <input id="exploreSlider" type="range" min="0" max="50" step="5" value="${explorePct}" aria-label="Fresh picks ratio" style="width:100%;accent-color:var(--algo-orange);" />
         </div>
       </section>
 
@@ -536,7 +596,7 @@ async function render(): Promise<void> {
     `;
   }
 
-  bodyEl.innerHTML = `${toastHtml}${activeCardHtml}${segmentedHtml}${tabContentHtml}`;
+  bodyEl.innerHTML = `${toastHtml}${onboardingHtml}${activeCardHtml}${segmentedHtml}${tabContentHtml}`;
 
   // Footer with optional inline Profile Switcher drawer + full-width orange "Switch Profile" CTA
   const drawerHtml = showProfileDrawer
@@ -636,6 +696,52 @@ async function render(): Promise<void> {
   };
   langSelect?.addEventListener('change', handleLangPlace);
   placeSelect?.addEventListener('change', handleLangPlace);
+
+  // Quick Pause / Resume button on YouTube status row
+  document.getElementById('quickPauseYtBtn')?.addEventListener('click', () => {
+    const nextEnabled = !enabledPlatforms.youtube;
+    chrome.runtime.sendMessage(
+      { type: 'ALGO_SET_PLATFORM_ENABLED', platform: 'youtube', enabled: nextEnabled },
+      () => {
+        showToast(nextEnabled ? 'ALGO resumed on YouTube' : 'ALGO paused on YouTube');
+        void render();
+      },
+    );
+  });
+
+  // First-run Quick Setup (<60s onboarding)
+  document.getElementById('skipOnboardingBtn')?.addEventListener('click', () => {
+    chrome.runtime.sendMessage({ type: 'ALGO_COMPLETE_ONBOARDING' }, () => void render());
+  });
+  document.getElementById('completeOnboardingBtn')?.addEventListener('click', () => {
+    const language = (document.getElementById('onboardLang') as HTMLSelectElement | null)?.value;
+    const place = (document.getElementById('onboardPlace') as HTMLSelectElement | null)?.value;
+    const profileId = (document.getElementById('onboardIntent') as HTMLSelectElement | null)?.value;
+    isBusy = true;
+    render();
+    chrome.runtime.sendMessage(
+      { type: 'ALGO_COMPLETE_ONBOARDING', language, place, profileId },
+      () => {
+        isBusy = false;
+        showToast('Feed activated!');
+        void render();
+      },
+    );
+  });
+
+  // Ranking Mode selector (Focused / Balanced / Diverse)
+  bodyEl.querySelectorAll<HTMLButtonElement>('[data-ranking-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.rankingMode as RankingMode;
+      isBusy = true;
+      render();
+      chrome.runtime.sendMessage({ type: 'ALGO_SET_RANKING_MODE', rankingMode: mode }, () => {
+        isBusy = false;
+        showToast(`Ranking mode: ${RANKING_MODE_PRESETS[mode].label}`);
+        void render();
+      });
+    });
+  });
 
   // Reload orphaned tab button (when tab was opened before extension reload)
   document.getElementById('reloadTabBtn')?.addEventListener('click', () => {

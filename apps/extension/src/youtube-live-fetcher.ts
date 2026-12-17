@@ -1,5 +1,10 @@
-import { CHILD_SAFE_TIER_META, evaluateCardMetadata, rankDiscoveryFeed } from '@algo/preferences';
-import type { BanditStat, DiscoveryItem, PreferenceProfile } from '@algo/shared';
+import {
+  CHILD_SAFE_TIER_META,
+  DEFAULT_RANKING_MODE,
+  evaluateCardMetadata,
+  rankDiscoveryFeed,
+} from '@algo/preferences';
+import type { BanditStat, DiscoveryItem, PreferenceProfile, RankingMode } from '@algo/shared';
 
 interface RawYouTubeVideo {
   videoId: string;
@@ -101,33 +106,45 @@ export function parseYouTubeSearchHtml(html: string, maxItems = 18): RawYouTubeV
 
   try {
     const root = JSON.parse(html.slice(jsonStart, endScript)) as unknown;
-    const walk = (node: unknown): void => {
-      if (!node || typeof node !== 'object' || results.length >= maxItems) return;
+    const walk = (node: unknown, depth = 0): void => {
+      if (!node || typeof node !== 'object' || results.length >= maxItems || depth > 40) return;
       if (Array.isArray(node)) {
-        for (const item of node) walk(item);
+        for (const item of node) walk(item, depth + 1);
         return;
       }
       const obj = node as Record<string, unknown>;
       if (obj.videoRenderer && typeof obj.videoRenderer === 'object') {
         const vr = obj.videoRenderer as Record<string, unknown>;
-        const videoId = typeof vr.videoId === 'string' ? vr.videoId : '';
+        const rawId = typeof vr.videoId === 'string' ? vr.videoId.trim() : '';
+        const videoId = /^[\w-]{6,20}$/.test(rawId) ? rawId : '';
         if (videoId && !seen.has(videoId)) {
           seen.add(videoId);
           const titleObj = vr.title as { runs?: Array<{ text?: string }>; simpleText?: string } | undefined;
-          const title =
-            titleObj?.runs?.map((r) => r.text || '').join('') || titleObj?.simpleText || '';
+          const titleRuns = Array.isArray(titleObj?.runs)
+            ? titleObj.runs.map((r) => (typeof r?.text === 'string' ? r.text : '')).join('')
+            : '';
+          const title = (titleRuns || (typeof titleObj?.simpleText === 'string' ? titleObj.simpleText : '')).trim();
           const ownerObj = (vr.ownerText || vr.longBylineText) as
-            | { runs?: Array<{ text?: string }> }
+            | { runs?: Array<{ text?: string }>; simpleText?: string }
             | undefined;
-          const channel = ownerObj?.runs?.map((r) => r.text || '').join('') || 'YouTube Creator';
+          const ownerRuns = Array.isArray(ownerObj?.runs)
+            ? ownerObj.runs.map((r) => (typeof r?.text === 'string' ? r.text : '')).join('')
+            : '';
+          const channel =
+            (ownerRuns || (typeof ownerObj?.simpleText === 'string' ? ownerObj.simpleText : '')).trim() ||
+            'YouTube Creator';
           const lenObj = vr.lengthText as { simpleText?: string } | undefined;
-          const duration = lenObj?.simpleText || '';
+          const duration = typeof lenObj?.simpleText === 'string' ? lenObj.simpleText.trim() : '';
           const pubObj = vr.publishedTimeText as { simpleText?: string } | undefined;
-          const publishedText = pubObj?.simpleText || '';
+          const publishedText =
+            typeof pubObj?.simpleText === 'string' ? pubObj.simpleText.trim() : '';
           const thumbObj = vr.thumbnail as { thumbnails?: Array<{ url?: string }> } | undefined;
-          const thumbs = thumbObj?.thumbnails || [];
+          const thumbs = Array.isArray(thumbObj?.thumbnails) ? thumbObj.thumbnails : [];
+          const candidateThumb = thumbs[thumbs.length - 1]?.url;
           const thumbnailUrl =
-            thumbs[thumbs.length - 1]?.url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+            typeof candidateThumb === 'string' && /^https?:\/\//i.test(candidateThumb)
+              ? candidateThumb
+              : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
 
           if (title) {
             results.push({
@@ -143,10 +160,10 @@ export function parseYouTubeSearchHtml(html: string, maxItems = 18): RawYouTubeV
         return;
       }
       for (const val of Object.values(obj)) {
-        if (val && typeof val === 'object') walk(val);
+        if (val && typeof val === 'object') walk(val, depth + 1);
       }
     };
-    walk(root);
+    walk(root, 0);
   } catch {
     return results;
   }
@@ -161,6 +178,7 @@ export function parseYouTubeSearchHtml(html: string, maxItems = 18): RawYouTubeV
 export async function fetchAndRankLiveYouTubeFeed(
   profile: PreferenceProfile,
   opts: {
+    rankingMode?: RankingMode;
     exploreRatio?: number;
     limit?: number;
     banditStats?: Record<string, BanditStat>;
@@ -168,9 +186,10 @@ export async function fetchAndRankLiveYouTubeFeed(
   } = {},
 ): Promise<DiscoveryItem[]> {
   const limit = opts.limit ?? 16;
-  const exploreRatio = opts.exploreRatio ?? 0.2;
+  const rankingMode: RankingMode = opts.rankingMode ?? profile.ranking_mode ?? DEFAULT_RANKING_MODE;
+  const exploreRatio = opts.exploreRatio;
   const queries = buildQueriesForProfile(profile);
-  const cacheKey = `${profile.profile_id}|${queries.join('||')}|${exploreRatio}|${profile.child_safe_age || 'off'}|${profile.block_ai_content ? 'noai' : 'ai'}|${(profile.exclude_rules?.categories || []).join(',')}|${(profile.exclude_rules?.keywords || []).join(',')}`;
+  const cacheKey = `${profile.profile_id}|${queries.join('||')}|${rankingMode}|${exploreRatio ?? 'preset'}|${profile.child_safe_age || 'off'}|${profile.block_ai_content ? 'noai' : 'ai'}|${(profile.exclude_rules?.categories || []).join(',')}|${(profile.exclude_rules?.keywords || []).join(',')}|${(profile.include_rules?.creators || []).join(',')}|${(profile.exclude_rules?.creators || []).join(',')}`;
 
   if (!opts.forceRefresh) {
     const cached = feedCache.get(cacheKey);
@@ -237,7 +256,8 @@ export async function fetchAndRankLiveYouTubeFeed(
   }
 
   const ranked = rankDiscoveryFeed(evaluated, profile, {
-    exploreRatio,
+    rankingMode,
+    ...(exploreRatio !== undefined ? { exploreRatio } : {}),
     limit,
     creatorBanditStats: opts.banditStats || {},
   });

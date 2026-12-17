@@ -122,4 +122,86 @@ describe('rankDiscoveryFeed (Hybrid + MMR Diversity + Explore/Exploit Bandits)',
     expect(exploitItems.length).toBe(6);
     expect(exploreItems[0].ranking?.reasons[0]).toBe('Fresh Discovery pick');
   });
+
+  it('caps same-creator items in the first screen by ranking mode (Balanced=2, Diverse=1, Focused=3) unless allow-listed', () => {
+    const items = [
+      // 6 high-scoring videos from one non-allow-listed dominant creator
+      ...Array.from({ length: 6 }, (_, i) =>
+        makeItem({
+          video_id: `dom_${i}`,
+          title: `Hyderabad Telugu Comedy Special Part ${i + 1}`,
+          channel: 'Dominant Studio',
+        }),
+      ),
+      // 10 other distinct creators so the first screen of 10 can be filled without cap fallback
+      ...Array.from({ length: 10 }, (_, i) =>
+        makeItem({
+          video_id: `alt_${i}`,
+          title: `Telugu Standup Clip ${i + 1}`,
+          channel: `Indie Comic ${i + 1}`,
+          geography: 'Global',
+        }),
+      ),
+    ];
+
+    const balanced = rankDiscoveryFeed(items, baseProfile, { rankingMode: 'balanced', limit: 10 });
+    const balancedDomCount = balanced.filter((i) => i.channel === 'Dominant Studio').length;
+    expect(balancedDomCount).toBeLessThanOrEqual(2);
+
+    const diverse = rankDiscoveryFeed(items, baseProfile, { rankingMode: 'diverse', limit: 10 });
+    const diverseDomCount = diverse.filter((i) => i.channel === 'Dominant Studio').length;
+    expect(diverseDomCount).toBeLessThanOrEqual(1);
+
+    const focused = rankDiscoveryFeed(items, baseProfile, { rankingMode: 'focused', limit: 10 });
+    const focusedDomCount = focused.filter((i) => i.channel === 'Dominant Studio').length;
+    expect(focusedDomCount).toBeLessThanOrEqual(3);
+
+    // Explicitly boosted/allow-listed creator ('Favorite Comic') is exempt from the cap
+    const boostedItems = [
+      ...Array.from({ length: 4 }, (_, i) =>
+        makeItem({
+          video_id: `fav_${i}`,
+          title: `Hyderabad Telugu Standup Show ${i + 1}`,
+          channel: 'Favorite Comic',
+        }),
+      ),
+      ...Array.from({ length: 4 }, (_, i) =>
+        makeItem({
+          video_id: `other_${i}`,
+          title: `Generic Video ${i + 1}`,
+          channel: `Other ${i + 1}`,
+          language: 'English',
+          geography: 'Global',
+        }),
+      ),
+    ];
+    const withBoosted = rankDiscoveryFeed(boostedItems, baseProfile, {
+      rankingMode: 'diverse',
+      exploreRatio: 0,
+      limit: 6,
+    });
+    expect(withBoosted.filter((i) => i.channel === 'Favorite Comic').length).toBeGreaterThan(1);
+  });
+
+  it('uses plain-language reasons without MMR/UCB1 jargon and ranks 500 candidates quickly', () => {
+    const items = Array.from({ length: 500 }, (_, i) =>
+      makeItem({
+        video_id: `perf_${i}`,
+        title: `Telugu Comedy Standup Video ${i}`,
+        channel: `Creator ${i % 25}`,
+      }),
+    );
+
+    const t0 = performance.now();
+    const ranked = rankDiscoveryFeed(items, baseProfile, { rankingMode: 'balanced', limit: 20 });
+    const elapsedMs = performance.now() - t0;
+
+    expect(ranked.length).toBe(20);
+    expect(elapsedMs).toBeLessThan(250);
+    for (const item of ranked) {
+      for (const reason of item.ranking?.reasons ?? []) {
+        expect(reason).not.toMatch(/\b(MMR|UCB1|bandit|hybrid)\b/i);
+      }
+    }
+  });
 });
