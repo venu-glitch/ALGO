@@ -1,9 +1,11 @@
+import { DEFAULT_RANKING_MODE, RANKING_MODE_PRESETS } from '@algo/preferences';
 import type {
   ActivePreference,
   BanditStat,
   ChildSafeAgeTier,
   DiscoveryItem,
   PreferenceProfile,
+  RankingMode,
 } from '@algo/shared';
 import {
   buildStandaloneActiveState,
@@ -53,7 +55,9 @@ export interface StoredExtensionState {
   profiles: PreferenceProfile[];
   discoveryItems: DiscoveryItem[];
   banditStats: Record<string, BanditStat>;
+  rankingMode: RankingMode;
   exploreRatio: number;
+  onboardingDone: boolean;
   filterMode: 'hide' | 'dim';
   autoSteer: boolean;
   strictDetox: boolean;
@@ -89,6 +93,7 @@ function mirrorToChromeSync(state: StoredExtensionState): void {
           filterMode: state.filterMode,
           autoSteer: state.autoSteer,
           strictDetox: state.strictDetox,
+          rankingMode: state.rankingMode,
           exploreRatio: state.exploreRatio,
           enabledPlatforms: state.enabledPlatforms,
           syncedAt: state.lastSyncAt || new Date().toISOString(),
@@ -109,7 +114,9 @@ async function getStored(): Promise<StoredExtensionState> {
     'profiles',
     'discoveryItems',
     'banditStats',
+    'rankingMode',
     'exploreRatio',
+    'onboardingDone',
     'filterMode',
     'autoSteer',
     'strictDetox',
@@ -127,8 +134,19 @@ async function getStored(): Promise<StoredExtensionState> {
   let filterMode = (data.filterMode as 'hide' | 'dim') || 'hide';
   let autoSteer = data.autoSteer === undefined ? true : Boolean(data.autoSteer);
   let strictDetox = Boolean(data.strictDetox);
+  const isFreshInstall = !activeProfile;
+  let rankingMode: RankingMode =
+    data.rankingMode === 'focused' ||
+    data.rankingMode === 'balanced' ||
+    data.rankingMode === 'diverse'
+      ? data.rankingMode
+      : DEFAULT_RANKING_MODE;
   let exploreRatio =
-    typeof data.exploreRatio === 'number' ? Math.max(0, Math.min(0.5, data.exploreRatio)) : 0.2;
+    typeof data.exploreRatio === 'number'
+      ? Math.max(0, Math.min(0.5, data.exploreRatio))
+      : RANKING_MODE_PRESETS[rankingMode].exploreRatio;
+  let onboardingDone =
+    typeof data.onboardingDone === 'boolean' ? data.onboardingDone : !isFreshInstall;
   let enabledPlatforms: PlatformToggleMap = {
     ...DEFAULT_PLATFORMS,
     ...((data.enabledPlatforms as Partial<PlatformToggleMap>) || {}),
@@ -152,6 +170,13 @@ async function getStored(): Promise<StoredExtensionState> {
         if (s.filterMode === 'hide' || s.filterMode === 'dim') filterMode = s.filterMode;
         if (typeof s.autoSteer === 'boolean') autoSteer = s.autoSteer;
         if (typeof s.strictDetox === 'boolean') strictDetox = s.strictDetox;
+        if (
+          s.rankingMode === 'focused' ||
+          s.rankingMode === 'balanced' ||
+          s.rankingMode === 'diverse'
+        ) {
+          rankingMode = s.rankingMode;
+        }
         if (typeof s.exploreRatio === 'number') exploreRatio = s.exploreRatio;
         if (s.enabledPlatforms) {
           enabledPlatforms = { ...DEFAULT_PLATFORMS, ...s.enabledPlatforms };
@@ -187,7 +212,9 @@ async function getStored(): Promise<StoredExtensionState> {
       filterMode,
       autoSteer,
       strictDetox,
+      rankingMode,
       exploreRatio,
+      onboardingDone,
       enabledPlatforms,
       activityLog,
       syncSource,
@@ -214,7 +241,9 @@ async function getStored(): Promise<StoredExtensionState> {
     profiles,
     discoveryItems: (data.discoveryItems as DiscoveryItem[]) || [],
     banditStats,
+    rankingMode,
     exploreRatio,
+    onboardingDone,
     filterMode,
     autoSteer,
     strictDetox,
@@ -293,6 +322,7 @@ async function refreshLiveYouTubeFeed(
   if (!state.activeProfile) return state;
   try {
     const items = await fetchAndRankLiveYouTubeFeed(state.activeProfile, {
+      rankingMode: state.rankingMode,
       exploreRatio: state.exploreRatio,
       limit: 16,
       banditStats: state.banditStats,
@@ -549,6 +579,83 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       mirrorToChromeSync(updated);
       await broadcastToPlatforms(updated);
       sendResponse({ ok: true, state: updated });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_SET_RANKING_MODE') {
+    const mode: RankingMode =
+      msg.rankingMode === 'focused' ||
+      msg.rankingMode === 'balanced' ||
+      msg.rankingMode === 'diverse'
+        ? msg.rankingMode
+        : DEFAULT_RANKING_MODE;
+    const presetExplore = RANKING_MODE_PRESETS[mode].exploreRatio;
+    getStored().then(async (prev) => {
+      const updated: StoredExtensionState = {
+        ...prev,
+        rankingMode: mode,
+        exploreRatio: presetExplore,
+      };
+      await chrome.storage.local.set({ rankingMode: mode, exploreRatio: presetExplore });
+      mirrorToChromeSync(updated);
+      const refreshed = await refreshLiveYouTubeFeed(updated, true);
+      sendResponse({ ok: true, state: refreshed });
+    });
+    return true;
+  }
+
+  if (msg?.type === 'ALGO_COMPLETE_ONBOARDING') {
+    getStored().then(async (prev) => {
+      const chosenProfileId = typeof msg.profileId === 'string' ? msg.profileId : null;
+      const chosenLang = typeof msg.language === 'string' ? msg.language : null;
+      const chosenPlace = typeof msg.place === 'string' ? msg.place : null;
+
+      let nextProfile =
+        (chosenProfileId && prev.profiles.find((p) => p.profile_id === chosenProfileId)) ||
+        prev.activeProfile;
+
+      if (nextProfile && (chosenLang || chosenPlace)) {
+        nextProfile = {
+          ...nextProfile,
+          languages: chosenLang ? [chosenLang] : nextProfile.languages,
+          geography: chosenPlace ? [chosenPlace] : nextProfile.geography,
+          updated_at: new Date().toISOString(),
+        };
+      }
+
+      const nextProfiles = nextProfile
+        ? prev.profiles.map((p) => (p.profile_id === nextProfile!.profile_id ? nextProfile! : p))
+        : prev.profiles;
+      const nextState: ActivePreference | null = nextProfile
+        ? {
+            user_id: prev.activeState?.user_id || 'standalone',
+            profile_id: nextProfile.profile_id,
+            previous_profile_id: prev.activeProfile?.profile_id || null,
+            source: 'extension',
+            activated_at: new Date().toISOString(),
+            expires_at: null,
+            version: (prev.activeState?.version ?? 0) + 1,
+          }
+        : prev.activeState;
+
+      const updated: StoredExtensionState = {
+        ...prev,
+        activeProfile: nextProfile,
+        activeState: nextState,
+        profiles: nextProfiles,
+        onboardingDone: true,
+      };
+      await chrome.storage.local.set({
+        activeProfile: nextProfile,
+        activeState: nextState,
+        profiles: nextProfiles,
+        onboardingDone: true,
+      });
+      mirrorToChromeSync(updated);
+      const refreshed = await refreshLiveYouTubeFeed(updated, true);
+      await broadcastToPlatforms(refreshed);
+      sendResponse({ ok: true, state: refreshed });
     });
     return true;
   }

@@ -10,8 +10,12 @@ import {
   evaluateChildSafeContent,
 } from './safety.js';
 
-export { rankDiscoveryFeed } from './ranking.js';
-export type { RankingOptions } from './ranking.js';
+export {
+  DEFAULT_RANKING_MODE,
+  RANKING_MODE_PRESETS,
+  rankDiscoveryFeed,
+} from './ranking.js';
+export type { RankingModePreset, RankingOptions } from './ranking.js';
 export {
   CHILD_SAFE_TIER_META,
   detectAiGeneratedContent,

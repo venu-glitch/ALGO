@@ -91,4 +91,32 @@ describe('youtube-live-fetcher (Netflix-style Genre x Language x Region)', () =>
     const kidsQueries = buildQueriesForProfile(kids47!);
     expect(kidsQueries[0].toLowerCase()).toContain('for kids');
   });
+
+  it('fails open safely on malformed ytInitialData, missing fields, and invalid videoIds', () => {
+    // Malformed / truncated JSON
+    expect(parseYouTubeSearchHtml('<script>var ytInitialData = {broken json;</script>')).toEqual([]);
+    // Missing closing script marker
+    expect(parseYouTubeSearchHtml('<script>var ytInitialData = {"a":1}')).toEqual([]);
+    // Missing title, missing channel, invalid thumbnail protocol, and invalid videoId
+    const partialPayload = {
+      items: [
+        { videoRenderer: { videoId: 'bad id!', title: { simpleText: 'Should be skipped' } } },
+        { videoRenderer: { videoId: 'noTitle123', ownerText: { runs: [{ text: 'No Title Ch' }] } } },
+        {
+          videoRenderer: {
+            videoId: 'validId1234',
+            title: { simpleText: 'Valid Title Without Channel Or Thumb' },
+            thumbnail: { thumbnails: [{ url: 'javascript:alert(1)' }] },
+          },
+        },
+      ],
+    };
+    const parsed = parseYouTubeSearchHtml(
+      `<script>var ytInitialData = ${JSON.stringify(partialPayload)};</script>`,
+    );
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].videoId).toBe('validId1234');
+    expect(parsed[0].channel).toBe('YouTube Creator');
+    expect(parsed[0].thumbnailUrl).toBe('https://i.ytimg.com/vi/validId1234/hqdefault.jpg');
+  });
 });

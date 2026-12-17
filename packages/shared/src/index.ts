@@ -55,6 +55,8 @@ export interface RuleSet {
 
 export type ChildSafeAgeTier = 'off' | 'kids_4_7' | 'kids_8_12' | 'teen_13_16';
 
+export type RankingMode = 'focused' | 'balanced' | 'diverse';
+
 export interface PreferenceProfile {
   profile_id: string;
   user_id: string;
@@ -69,6 +71,7 @@ export interface PreferenceProfile {
   default_duration_min: number | null;
   child_safe_age?: ChildSafeAgeTier;
   block_ai_content?: boolean;
+  ranking_mode?: RankingMode;
   created_at: string;
   updated_at: string;
 }

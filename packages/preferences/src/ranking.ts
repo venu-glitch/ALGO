@@ -3,18 +3,64 @@ import type {
   DiscoveryItem,
   PreferenceProfile,
   RankingBreakdown,
+  RankingMode,
 } from '@algo/shared';
 
+export interface RankingModePreset {
+  id: RankingMode;
+  label: string;
+  shortDescription: string;
+  diversityLambda: number;
+  exploreRatio: number;
+  /** Maximum items from the same non-allow-listed creator in the first screen (top 10). */
+  maxCreatorPerScreen: number;
+}
+
+export const DEFAULT_RANKING_MODE: RankingMode = 'balanced';
+
+export const RANKING_MODE_PRESETS: Record<RankingMode, RankingModePreset> = {
+  focused: {
+    id: 'focused',
+    label: 'Focused',
+    shortDescription: 'Closest match to your topics & favorite creators (max 3/creator).',
+    diversityLambda: 0.85,
+    exploreRatio: 0.1,
+    maxCreatorPerScreen: 3,
+  },
+  balanced: {
+    id: 'balanced',
+    label: 'Balanced',
+    shortDescription: 'Recommended mix of relevance and variety (max 2/creator).',
+    diversityLambda: 0.68,
+    exploreRatio: 0.2,
+    maxCreatorPerScreen: 2,
+  },
+  diverse: {
+    id: 'diverse',
+    label: 'Diverse',
+    shortDescription: 'Maximum creator variety & fresh picks (max 1/creator).',
+    diversityLambda: 0.55,
+    exploreRatio: 0.3,
+    maxCreatorPerScreen: 1,
+  },
+};
+
 export interface RankingOptions {
-  /** Fraction of feed slots reserved for fresh exploration (0.0 to 0.5, default 0.2 = 80% Match / 20% Discover). */
+  /** Plain-language ranking mode preset ('focused' | 'balanced' | 'diverse', default 'balanced'). */
+  rankingMode?: RankingMode;
+  /** Fraction of feed slots reserved for fresh exploration (0.0 to 0.5, defaults to mode preset). */
   exploreRatio?: number;
-  /** MMR lambda balancing relevance vs. diversity (0.5 to 0.95, default 0.72). */
+  /** Relevance vs. variety balance (0.5 to 0.95, defaults to mode preset). */
   diversityLambda?: number;
+  /** Max items from the same non-boosted creator in the first screen (defaults to mode preset). */
+  maxCreatorPerScreen?: number;
+  /** Number of top slots considered the "first screen" for creator capping (default 10). */
+  firstScreenSize?: number;
   /** Max items to return. */
   limit?: number;
   /** Per-creator bandit stats keyed by lowercased channel name. */
   creatorBanditStats?: Record<string, BanditStat>;
-  /** Total user interactions across all creators (used in UCB1 exploration term). */
+  /** Total user interactions across all creators (used in exploration bonus). */
   totalInteractions?: number;
   /** Candidate IDs that came from an adjacent exploration query. */
   exploreCandidateIds?: Set<string>;
@@ -193,15 +239,27 @@ export function rankDiscoveryFeed(
 ): DiscoveryItem[] {
   if (items.length === 0) return [];
 
-  const exploreRatio = Math.max(0, Math.min(0.5, options.exploreRatio ?? 0.2));
-  const lambda = Math.max(0.5, Math.min(0.95, options.diversityLambda ?? 0.72));
+  const mode: RankingMode = options.rankingMode ?? profile.ranking_mode ?? DEFAULT_RANKING_MODE;
+  const preset = RANKING_MODE_PRESETS[mode] ?? RANKING_MODE_PRESETS.balanced;
+
+  const exploreRatio = Math.max(0, Math.min(0.5, options.exploreRatio ?? preset.exploreRatio));
+  const lambda = Math.max(0.5, Math.min(0.95, options.diversityLambda ?? preset.diversityLambda));
+  const maxCreatorPerScreen = Math.max(
+    1,
+    Math.floor(options.maxCreatorPerScreen ?? preset.maxCreatorPerScreen),
+  );
+  const firstScreenSize = Math.max(1, Math.floor(options.firstScreenSize ?? 10));
   const limit = Math.min(items.length, options.limit ?? items.length);
   const creatorStats = options.creatorBanditStats ?? {};
   const totalInteractions = options.totalInteractions ?? 1;
   const exploreCandidateIds = options.exploreCandidateIds ?? new Set<string>();
+  const boostedCreators = profile.include_rules.creators
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean);
 
   const scored = items.map((item) => ({
     item,
+    isBoosted: boostedCreators.some((c) => item.channel.trim().toLowerCase().includes(c)),
     meta: computeCandidateBase(item, profile, {
       exploreRatio,
       creatorStats,
@@ -230,15 +288,19 @@ export function rankDiscoveryFeed(
 
   for (let slot = 0; slot < limit && remaining.length > 0; slot += 1) {
     const wantsExplore = explorePositions.has(slot);
-    let bestIdx = 0;
+    const enforceCap = slot < firstScreenSize;
+    let bestIdx = -1;
     let bestMmr = -Infinity;
     let bestPenalty = 0;
+    let fallbackIdx = 0;
+    let fallbackMmr = -Infinity;
+    let fallbackPenalty = 0;
 
     for (let i = 0; i < remaining.length; i += 1) {
       const cand = remaining[i];
       const candChannel = cand.item.channel.trim().toLowerCase();
 
-      // MMR similarity against already selected items
+      // Similarity and repeat count against already selected items
       let maxSim = 0;
       let channelRepeats = 0;
       for (const prev of selected) {
@@ -262,12 +324,25 @@ export function rankDiscoveryFeed(
         : cand.meta.baseTotal + cand.meta.explorationBonus * 0.2;
 
       const mmrScore = lambda * rawUtility - diversityPenaltyPts;
+      const exceedsCreatorCap =
+        enforceCap && !cand.isBoosted && channelRepeats >= maxCreatorPerScreen;
 
-      if (mmrScore > bestMmr) {
+      if (mmrScore > fallbackMmr) {
+        fallbackMmr = mmrScore;
+        fallbackIdx = i;
+        fallbackPenalty = diversityPenaltyPts;
+      }
+
+      if (!exceedsCreatorCap && mmrScore > bestMmr) {
         bestMmr = mmrScore;
         bestIdx = i;
         bestPenalty = diversityPenaltyPts;
       }
+    }
+
+    if (bestIdx === -1) {
+      bestIdx = fallbackIdx;
+      bestPenalty = fallbackPenalty;
     }
 
     const picked = remaining.splice(bestIdx, 1)[0];
@@ -276,7 +351,7 @@ export function rankDiscoveryFeed(
     if (bucket === 'explore') {
       reasons.unshift('Fresh Discovery pick');
     } else if (reasons.length === 0) {
-      reasons.push('Top hybrid match');
+      reasons.push('Top pick for your profile');
     }
 
     const finalScore = Math.max(

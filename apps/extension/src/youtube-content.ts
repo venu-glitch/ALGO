@@ -102,7 +102,22 @@ function renderNativeHomeFeed(): void {
     return;
   }
 
-  // Hide YouTube's default empty nudge / cluttered home grid only while on Home
+  // Fail-open: locate a valid YouTube Home host BEFORE hiding native content so a selector
+  // change or unmounted page never leaves the user with a blank screen.
+  const host =
+    document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
+    document.querySelector('ytd-browse[page-subtype="home"] #primary') ||
+    document.querySelector('ytd-browse[page-subtype="home"]') ||
+    document.querySelector('ytm-browse ytm-rich-grid-renderer') ||
+    document.querySelector('ytm-browse .tab-content') ||
+    document.querySelector('ytm-browse');
+  if (!host) {
+    homeStyle?.remove();
+    container?.remove();
+    return;
+  }
+
+  // Hide YouTube's default empty nudge / cluttered home grid only while on Home with a valid host
   if (!homeStyle) {
     homeStyle = document.createElement('style');
     homeStyle.id = 'algo-home-hide-style';
@@ -216,15 +231,6 @@ function renderNativeHomeFeed(): void {
     `;
     (document.head || document.documentElement).appendChild(homeStyle);
   }
-
-  const host =
-    document.querySelector('ytd-browse[page-subtype="home"] ytd-rich-grid-renderer') ||
-    document.querySelector('ytd-browse[page-subtype="home"] #primary') ||
-    document.querySelector('ytd-browse[page-subtype="home"]') ||
-    document.querySelector('ytm-browse ytm-rich-grid-renderer') ||
-    document.querySelector('ytm-browse .tab-content') ||
-    document.querySelector('ytm-browse');
-  if (!host) return;
 
   const dark = isYouTubeDarkMode();
   const textColor = dark ? '#f1f1f1' : '#0f0f0f';
@@ -921,15 +927,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
 });
 
+let homeMutationTimer: number | null = null;
+
 const observer = new MutationObserver((mutations) => {
   if (!currentProfile || isMutatingAlgoDom) return;
+
+  // Ignore mutations originating exclusively inside ALGO DETOX's own injected DOM nodes
+  const hasExternalMutation = mutations.some((m) => {
+    const target = m.target instanceof Element ? m.target : m.target.parentElement;
+    return !target?.closest(
+      '#algo-floating-pill, #algo-native-home-feed, .algo-short-controls, .algo-filter-overlay',
+    );
+  });
+  if (!hasExternalMutation) return;
+
   if (isYouTubeShortsRoute()) {
-    // Ignore mutations originating exclusively from ALGO DETOX's own pill/controls/overlay
-    const hasExternalMutation = mutations.some((m) => {
-      const target = m.target instanceof Element ? m.target : m.target.parentElement;
-      return !target?.closest('#algo-floating-pill, .algo-short-controls, .algo-filter-overlay');
-    });
-    if (!hasExternalMutation) return;
     if (shortsMutationTimer !== null) window.clearTimeout(shortsMutationTimer);
     shortsMutationTimer = window.setTimeout(() => {
       shortsMutationTimer = null;
@@ -939,7 +951,11 @@ const observer = new MutationObserver((mutations) => {
     return;
   }
   if (window.location.pathname === '/' && autoSteer && discoveryItems.length > 0) {
-    renderNativeHomeFeed();
+    if (homeMutationTimer !== null) window.clearTimeout(homeMutationTimer);
+    homeMutationTimer = window.setTimeout(() => {
+      homeMutationTimer = null;
+      renderNativeHomeFeed();
+    }, 250);
     return;
   }
   let changed = false;

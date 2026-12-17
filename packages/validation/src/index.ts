@@ -18,6 +18,7 @@ export const createProfileSchema = z.object({
   default_duration_min: z.number().int().min(1).max(1440).nullable().optional(),
   child_safe_age: z.enum(['off', 'kids_4_7', 'kids_8_12', 'teen_13_16']).optional(),
   block_ai_content: z.boolean().optional(),
+  ranking_mode: z.enum(['focused', 'balanced', 'diverse']).optional(),
 });
 
 export const updateProfileSchema = createProfileSchema.partial();
