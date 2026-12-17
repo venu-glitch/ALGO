@@ -1,0 +1,3 @@
+0c711f432bd1a7284fdf550b92757288ff5113fe50125871e7f5b39e1fb28221  algo-detox-chrome-kiwi-v8.2.2.zip
+127d37173e864144fa50fad240fa6e017bf840b98fe12d7dc5675f552244fc8a  algo-detox-firefox-android-v8.2.2.xpi
+863676f84673af73569d3fde81c864e790fafb3a03ec47cacbcc3eedc8769471  algo-detox-safari-ios-v8.2.2.zip
