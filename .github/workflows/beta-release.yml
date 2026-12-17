@@ -60,7 +60,9 @@ jobs:
           BUNDLE_NAME="algo-detox-chrome-v${VERSION}-${SAFE_LABEL}-${SHORT_SHA}.zip"
 
           mkdir -p release-artifacts
-          (cd apps/extension/dist && zip -r -X "../../../release-artifacts/${BUNDLE_NAME}" .)
+          COMMIT_EPOCH=$(git log -1 --format=%ct)
+          TZ=UTC find apps/extension/dist -exec touch -h -d "@${COMMIT_EPOCH}" {} +
+          (cd apps/extension/dist && TZ=UTC find . -type f | LC_ALL=C sort | zip -@ -X "../../../release-artifacts/${BUNDLE_NAME}")
           (cd release-artifacts && sha256sum "${BUNDLE_NAME}" > SHA256SUMS.txt)
 
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
