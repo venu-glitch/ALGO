@@ -152,8 +152,8 @@ export function evaluateContent(
         matched_rule: {
           rank: 3,
           rule_type: 'child_safe_filter',
-          matched_value: `Child-Safe (${childCheck.tierLabel}): ${childCheck.matchedSignal}`,
-          explanation: `Blocked by Child-Safe (${childCheck.tierLabel}) filter ("${childCheck.matchedSignal}").`,
+          matched_value: `Family Filter (${childCheck.tierLabel}): ${childCheck.matchedSignal}`,
+          explanation: `Filtered by metadata-based Family Filter (${childCheck.tierLabel}) — matched signal "${childCheck.matchedSignal}".`,
         },
         score: -95,
         confidence: 0.97,
@@ -172,8 +172,8 @@ export function evaluateContent(
         matched_rule: {
           rank: 3,
           rule_type: 'ai_content_filter',
-          matched_value: `No AI Videos (${aiCheck.matchedSignal})`,
-          explanation: `Blocked AI-generated / synthetic video signal ("${aiCheck.matchedSignal}").`,
+          matched_value: `AI-Label Filter (${aiCheck.matchedSignal})`,
+          explanation: `Filtered by AI-label metadata filter — matched signal "${aiCheck.matchedSignal}".`,
         },
         score: -92,
         confidence: 0.96,

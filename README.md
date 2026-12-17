@@ -9,12 +9,12 @@
 One curious click on YouTube, Instagram, or TikTok can hijack your feed for weeks. Engagement algorithms optimize for watch time, not your intent — flooding your screen with doomscrolling Shorts/Reels, clickbait, synthetic AI slop, and content that doesn't match your language, mood, or family's age. You can't simply tell platforms what you want to see right now and switch cleanly when your context changes.
 
 ## The Solution: ALGO DETOX — Your Feed. Your Rules.
-**ALGO DETOX** is an open-source (**AGPL-3.0**), local-first browser extension developed by **Devo AI Research Lab** that puts you back in charge of your feeds across YouTube, Instagram, Facebook, and TikTok (desktop & mobile web):
+**ALGO DETOX** is an open-source (**AGPL-3.0**), local-first browser extension developed by **Devo AI Research Lab** focused on **Chrome desktop + YouTube Home & Shorts** (with English, Telugu, and Hindi as initial focus languages; other platforms/browsers are experimental):
 
 - **Netflix-style Genre × Language × Region profiles:** Switch between Study, Comedy, Telugu/Hindi/English regional feeds, or Focus mode in one tap — without waiting weeks to retrain an algorithm.
-- **Child-Safe Mode (Ages 4–7, 8–12, 13–16):** Age-appropriate starter profiles that steer discovery to safe learning/kids content and block Shorts by default for younger kids.
-- **No AI Videos Shield:** Deterministically filters out labeled AI-generated content, generative-tool uploads, and AI slop from your feed.
-- **Strict Detox & Temporary Mode:** Hides Shorts/Reels shelves and auto-restores your profile when your timer ends — all powered locally by a transparent 7-rank preference engine and Hybrid + MMR + UCB1 reranking, with zero tracking.
+- **Family Filter / Kids Learning Profiles (Ages 4–7, 8–12, 13–16):** Metadata-based age-tier starter profiles that steer discovery toward learning/kids topics and hide Shorts by default for ages 4–12. *(Metadata-based aid only — does not replace YouTube Kids, OS parental controls, or adult supervision.)*
+- **AI-Label / AI-Slop Metadata Filter:** Deterministically filters visible titles, channels, and hashtags containing AI disclosures, generative-tool names, or `#aislop` tags. *(Unlabelled AI content can pass, and legitimate videos discussing AI tools may be filtered — recover in one click via **Show anyway** or **Allow creator**.)*
+- **Strict Detox & Temporary Mode:** Hides Shorts shelves and auto-restores your profile when your timer ends — powered locally by a transparent 7-rank preference engine and Hybrid + MMR + UCB1 reranking, with no account or server required in local-first mode (see [`PRIVACY.md`](PRIVACY.md) for optional API data flows).
 
 ---
 
@@ -32,27 +32,32 @@ One curious click on YouTube, Instagram, or TikTok can hijack your feed for week
 
 ## Key Features
 
-- **Netflix-Style Genre × Language × Region Controls:** Switch Language (`English`, `Telugu`, `Hindi`, `Tamil`, `Malayalam`, `Kannada`, `Korean`, `Spanish`, `Japanese`, etc.), Region (`Global`, `India`, `Hyderabad`, `Mumbai`, `USA`, `UK`, etc.), and Include/Avoid genre chips (`Rom-Coms`, `Sitcoms`, `Stand-up`, `Drama`, `Thrillers`, `K-Drama`, `Learning`, `Kids Learning`, `Science for Kids`, etc.) to reshape your feed immediately.
-- **Child-Safe Mode (Age Filter + Dedicated Kids/Teen Profiles):** Choose **Kids 4–7 (Early Learner)**, **Kids 8–12 (Explorer)**, or **Teen 13–16 (Safe Study & Fun)** as a starter profile or age filter on any profile — filters age-inappropriate topics, auto-blocks YouTube Shorts for ages 4–12, and steers YouTube Home discovery toward age-appropriate learning, stories, and science.
-- **No AI Videos ("AI-Slop Shield"):** One-click toggle that deterministically blocks synthetic-content disclosures, generative video/audio tools (`Sora`, `Midjourney`, `Runway Gen`, `Kling AI`, `ElevenLabs`, `Suno`, `Veo`), `#aislop` / `#aigenerated` tags, and AI-slop formats across YouTube Home, YouTube Shorts, Instagram Reels, Facebook, and TikTok.
-- **YouTube Shorts & Instagram Reels Filtering:** Dedicated short-form detectors with live scanned/filtered counters, inline `+ More` / `Never show` creator controls, pause/mute overlays (`Next Short →` / `Show`), and auto-skip.
+- **Netflix-Style Genre × Language × Region Controls:** Switch Language (`English`, `Telugu`, `Hindi`, plus additional experimental languages), Region (`Global`, `India`, `Hyderabad`, `Mumbai`, `USA`, `UK`, etc.), and Include/Avoid genre chips (`Rom-Coms`, `Sitcoms`, `Stand-up`, `Drama`, `Thrillers`, `K-Drama`, `Learning`, `Kids Learning`, `Science for Kids`, etc.) to reshape your YouTube Home feed immediately.
+- **Family Filter / Kids Learning Profiles (Metadata-Based Aid):** Choose **Kids 4–7 (Early Learner)**, **Kids 8–12 (Explorer)**, or **Teen 13–16 (Safe Study & Fun)** as a starter profile or filter on any profile — filters age-inappropriate metadata signals, hides YouTube Shorts by default for ages 4–12, and steers YouTube Home discovery toward learning, stories, and science. *Because filtering inspects visible text metadata only, harmful videos with misleading titles can slip through; it does not replace YouTube Kids, OS parental controls, or adult supervision.*
+- **AI-Label / AI-Slop Metadata Filter:** One-click toggle that filters visible synthetic-content disclosures, generative-tool names (`Sora`, `Midjourney`, `Runway Gen`, `Kling AI`, `ElevenLabs`, `Suno`, `Veo`), `#aislop` / `#aigenerated` tags, and AI-slop formats, showing the matched metadata signal in explanations. *Unlabelled AI content can pass, and legitimate educational/news videos discussing AI tools may be filtered.*
+- **YouTube Shorts Filtering & Recovery:** Dedicated Shorts detector with live scanned/filtered counters, inline `+ More` / `Never show` creator controls, pause/mute overlays with **Next Short →**, **Show anyway**, and **Allow creator**, plus auto-skip.
 - **7-Rank Deterministic Filter + Hybrid MMR/UCB1 Ranking (`packages/preferences`):** Transparent rule evaluation combined with Intent, Creator Affinity, Freshness, UCB1 Exploration (`Match vs. Discovery` slider), and Maximal Marginal Relevance (MMR) anti-repeat diversity.
 - **Temporary Mode (`chrome.alarms`):** Run a 15 / 30 / 60-minute timed profile with live countdown, pause/resume, and automatic restore.
-- **Expanded Management View (`manager.html`):** Full-page dashboard for **Overview, Feed, Rules, Profiles** (create, activate, rename, duplicate, delete), **Activity** (privacy-conscious, clearable), and **Settings** (Cross-Profile Sync Codes + Factory Reset).
-- **Strict Detox Mode:** Hides Shorts shelves, Reels/Explore clutter, and distracting sidebars.
+- **Expanded Management View (`manager.html`):** Full-page dashboard for **Overview, Feed, Rules, Profiles** (create, activate, rename, duplicate, delete), **Activity** (local, clearable), and **Settings** (Cross-Profile Sync Codes + Factory Reset).
+- **Strict Detox Mode:** Hides Shorts shelves and distracting sidebars.
 - **Cross-Profile Sync Codes:** Transfer profiles, learned creators, and settings across Chrome profiles in one click — no account required.
 
 ---
 
-## Browser Extension Targets
+## Support Matrix & Browser Extension Targets
 
-Download the prebuilt **v8.2.2** bundles directly from [`releases/v8.2.2/`](releases/v8.2.2/), or run `pnpm --filter @algo/extension build` to build all three targets from source (supporting both desktop and mobile web: `m.youtube.com`, `m.instagram.com`, `m.facebook.com`, `m.tiktok.com`):
+The **supported MVP** is **Chrome desktop + YouTube Home and Shorts** (minimal production permissions: `storage`, `alarms`, and `https://www.youtube.com/*` / `https://m.youtube.com/*` only; no `tabs`, `localhost`, or preview hosts). Other platforms and browsers are **experimental / planned** and use optional host permissions.
 
-| Target Bundle | Browsers | Install Method |
-| --- | --- | --- |
-| [`algo-detox-chrome-kiwi-v8.2.2.zip`](releases/v8.2.2/algo-detox-chrome-kiwi-v8.2.2.zip) (`apps/extension/dist/`) | **Chrome, Edge, Brave** (Desktop) & **Kiwi Browser** (Android) | Unzip and load unpacked in `chrome://extensions` (Developer mode ON), or import `.zip` in Kiwi Android. |
-| [`algo-detox-firefox-android-v8.2.2.xpi`](releases/v8.2.2/algo-detox-firefox-android-v8.2.2.xpi) (`apps/extension/dist-firefox/`) | **Firefox** (Desktop & Android) | Load via `about:debugging` on Desktop or install `.xpi` on Firefox Nightly Android / AMO. |
-| [`algo-detox-safari-ios-v8.2.2.zip`](releases/v8.2.2/algo-detox-safari-ios-v8.2.2.zip) (`apps/extension/dist-safari/`) | **Safari** (iOS, iPadOS & macOS) | Unzip and run `bash apps/extension/scripts/convert-safari-xcode.sh` on macOS with Xcode. |
+| Surface / Browser | Status | Manual Verification | Limitations |
+| --- | --- | --- | --- |
+| **Chrome Desktop + YouTube Home & Shorts** | **Supported MVP** | Verified in live Chrome QC (v8.2.1; v8.2.2 follow-up patches unit-tested) | Relies on visible DOM metadata & selectors; platform DOM changes may require selector updates. |
+| **Instagram Reels (Web)** | **Experimental** | Spot-checked in Chrome QC (v8.2.1) | Optional host permission only; not enabled in default production content scripts. |
+| **Facebook / TikTok (Web)** | **Experimental** | Not verified in current build | Optional host permission only; selectors may break without notice. |
+| **Firefox (Desktop & Android)** | **Experimental / Planned** | Manifest built & unit-tested; not manually verified in current build | Gecko MV3 target generated by `build.mjs`. |
+| **Kiwi Browser (Android)** | **Experimental / Planned** | Not verified in current build | Shares Chromium bundle (`apps/extension/dist/`). |
+| **Safari (iOS / macOS)** | **Experimental / Planned** | Not verified in current build | Requires macOS Xcode conversion (`convert-safari-xcode.sh`). |
+
+Run `pnpm --filter @algo/extension build` to build production manifests from source (or `pnpm --filter @algo/extension build:dev` for local `localhost` bridge development). Legacy prebuilt v8.2.2 archives remain in [`releases/v8.2.2/`](releases/v8.2.2/) for reference.
 
 ---
 

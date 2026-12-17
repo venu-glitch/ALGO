@@ -115,13 +115,18 @@ function renderNativeHomeFeed(): void {
       ytm-browse ytm-section-list-renderer > lazy-list {
         display: none !important;
       }
+      #frosted-glass.with-chipbar {
+        height: 56px !important;
+      }
       #algo-native-home-feed {
         width: 100%;
         max-width: 1520px;
         margin: 0 auto;
-        padding: 16px 24px 80px 24px;
+        padding: 20px 24px 80px 24px;
         box-sizing: border-box;
         font-family: "Roboto", "Arial", sans-serif;
+        position: relative;
+        z-index: 1;
       }
       .algo-yt-grid {
         display: grid;
@@ -255,10 +260,10 @@ function renderNativeHomeFeed(): void {
   left.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;';
   const childBadge =
     currentProfile!.child_safe_age && currentProfile!.child_safe_age !== 'off'
-      ? `<span style="background:#FF7417;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;">Child-Safe · ${escapeHtml(CHILD_SAFE_TIER_META[currentProfile!.child_safe_age].shortLabel)}</span>`
+      ? `<span style="background:#FF7417;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;" title="Metadata-based Family Filter — not a parental-control guarantee">Family Filter · ${escapeHtml(CHILD_SAFE_TIER_META[currentProfile!.child_safe_age].shortLabel)}</span>`
       : '';
   const noAiBadge = currentProfile!.block_ai_content
-    ? `<span style="background:#171717;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;">No AI Videos</span>`
+    ? `<span style="background:#171717;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;" title="AI-label & AI-slop metadata filter — unlabelled AI can pass">AI-Label Filter</span>`
     : '';
   left.innerHTML = `
     <span style="display:inline-flex;align-items:center;gap:6px;background:${dark ? '#fff' : '#0f0f0f'};color:${dark ? '#0f0f0f' : '#fff'};padding:6px 12px;border-radius:8px;font-size:13px;font-weight:600;">
@@ -612,11 +617,11 @@ function scanYouTubeShorts(): void {
         evaluation.decision === 'filter'
           ? `Rank ${evaluation.matched_rule.rank}: ${evaluation.matched_rule.matched_value}`
           : childBlocksShorts && childTierMeta
-            ? `Child-Safe (${childTierMeta.shortLabel}): Shorts blocked`
-            : 'Strict Detox active (Shorts blocked)';
+            ? `Family Filter (${childTierMeta.shortLabel}): Shorts hidden by default`
+            : 'Strict Detox active (Shorts hidden)';
 
       const video = shortEl.querySelector<HTMLVideoElement>('video');
-      const filterKey = `${currentPath}:${shouldFilter ? '1' : '0'}:${reasonText}:${meta.title.slice(0, 40)}`;
+      const filterKey = `${currentPath}:${shouldFilter ? '1' : '0'}:${reasonText}:${meta.title.slice(0, 40)}:${meta.channel || ''}`;
 
       if (shouldFilter) {
         hiddenCount += 1;
@@ -658,7 +663,7 @@ function scanYouTubeShorts(): void {
 
           const showBtn = document.createElement('button');
           showBtn.type = 'button';
-          showBtn.textContent = 'Show';
+          showBtn.textContent = 'Show anyway';
           showBtn.style.cssText =
             'background:rgba(255,255,255,0.14);color:#fff;border:1px solid rgba(255,255,255,0.28);border-radius:999px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;';
           showBtn.onclick = (e) => {
@@ -687,6 +692,33 @@ function scanYouTubeShorts(): void {
             btnRow.append(homeBtn);
           } else {
             btnRow.append(nextBtn, showBtn);
+            if (evaluation.decision === 'filter' && meta.channel) {
+              const allowCreatorBtn = document.createElement('button');
+              allowCreatorBtn.type = 'button';
+              allowCreatorBtn.textContent = 'Allow creator';
+              allowCreatorBtn.style.cssText =
+                'background:rgba(255,255,255,0.10);color:#fff;border:1px solid rgba(255,255,255,0.24);border-radius:999px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;';
+              allowCreatorBtn.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                chrome.runtime.sendMessage({
+                  type: 'ALGO_YT_FEEDBACK',
+                  feedback: {
+                    action: 'allow_similar',
+                    title: meta.title,
+                    creator: meta.channel,
+                  },
+                });
+                shortEl.dataset.algoBypass = '1';
+                shortEl.dataset.algoFilterKey = 'bypass';
+                overlay.remove();
+                if (video) {
+                  video.muted = false;
+                  video.play().catch(() => {});
+                }
+              };
+              btnRow.append(allowCreatorBtn);
+            }
           }
           overlay.appendChild(btnRow);
           shortEl.appendChild(overlay);

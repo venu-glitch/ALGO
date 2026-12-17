@@ -4,18 +4,49 @@ import { describe, expect, it } from 'vitest';
 
 const extRoot = path.resolve(__dirname, '..');
 
-describe('mobile browser extension targets (v8.1)', () => {
-  it('generates Chrome/Kiwi, Firefox Android, and iOS/macOS Safari manifests with mobile hosts and icons', () => {
+const FORBIDDEN_PROD_PATTERNS = [
+  /localhost/i,
+  /127\.0\.0\.1/,
+  /preview\.devinapps\.com/i,
+  /algo--/i,
+];
+
+const ALLOWED_PROD_YOUTUBE_HOSTS = [
+  'https://www.youtube.com/*',
+  'https://m.youtube.com/*',
+];
+
+describe('production extension manifests & minimal permissions (Stage 3)', () => {
+  it('ships minimal YouTube-only host_permissions, removes tabs, and forbids localhost/preview hosts', () => {
     const targets = ['dist', 'dist-firefox', 'dist-safari'];
     for (const dir of targets) {
       const full = path.join(extRoot, dir);
-      const manifest = JSON.parse(fs.readFileSync(path.join(full, 'manifest.json'), 'utf8'));
+      const rawManifest = fs.readFileSync(path.join(full, 'manifest.json'), 'utf8');
+      const manifest = JSON.parse(rawManifest);
 
       expect(manifest.manifest_version).toBe(3);
-      expect(manifest.host_permissions).toContain('https://m.youtube.com/*');
-      expect(manifest.host_permissions).toContain('https://m.instagram.com/*');
-      expect(manifest.host_permissions).toContain('https://m.facebook.com/*');
-      expect(manifest.host_permissions).toContain('https://m.tiktok.com/*');
+
+      // Minimal permissions: no broad "tabs" permission
+      expect(manifest.permissions).toEqual(['storage', 'alarms']);
+      expect(manifest.permissions).not.toContain('tabs');
+
+      // Production host_permissions limited strictly to Chrome + YouTube MVP
+      expect(manifest.host_permissions).toEqual(ALLOWED_PROD_YOUTUBE_HOSTS);
+
+      // Experimental platforms moved to optional_host_permissions
+      expect(manifest.optional_host_permissions).toContain('https://www.instagram.com/*');
+      expect(manifest.optional_host_permissions).toContain('https://www.facebook.com/*');
+      expect(manifest.optional_host_permissions).toContain('https://www.tiktok.com/*');
+
+      // Content scripts in production target YouTube only
+      expect(manifest.content_scripts).toHaveLength(1);
+      expect(manifest.content_scripts[0].matches).toEqual(ALLOWED_PROD_YOUTUBE_HOSTS);
+      expect(manifest.content_scripts[0].js).toEqual(['youtube-content.js']);
+
+      // Never allow localhost, 127.0.0.1, or preview domains in production bundles
+      for (const pattern of FORBIDDEN_PROD_PATTERNS) {
+        expect(rawManifest).not.toMatch(pattern);
+      }
 
       expect(fs.existsSync(path.join(full, 'icons/icon16.png'))).toBe(true);
       expect(fs.existsSync(path.join(full, 'icons/icon48.png'))).toBe(true);
