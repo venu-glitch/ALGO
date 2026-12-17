@@ -1,0 +1,134 @@
+name: Reproducible Beta Release
+
+on:
+  push:
+    tags:
+      - "v*-beta.*"
+  workflow_dispatch:
+    inputs:
+      release_label:
+        description: "Optional label for this CI build (e.g. beta-rc1)"
+        required: false
+        default: "beta"
+
+permissions:
+  contents: write
+
+jobs:
+  build-beta-bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build production bundles
+        run: pnpm build
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run test suite
+        run: pnpm test
+
+      - name: Run deterministic invariant benchmark
+        run: pnpm bench
+
+      - name: Package Chrome production bundle & SHA-256 checksums
+        id: pkg
+        env:
+          RELEASE_LABEL: ${{ github.event.inputs.release_label || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./apps/extension/public/manifest.json').version")
+          SHORT_SHA=$(git rev-parse --short=8 HEAD)
+          SAFE_LABEL=$(echo "${RELEASE_LABEL}" | tr -cd 'a-zA-Z0-9._-')
+          BUNDLE_NAME="algo-detox-chrome-v${VERSION}-${SAFE_LABEL}-${SHORT_SHA}.zip"
+
+          mkdir -p release-artifacts
+          COMMIT_EPOCH=$(git log -1 --format=%ct)
+          TZ=UTC find apps/extension/dist -exec touch -h -d "@${COMMIT_EPOCH}" {} +
+          (cd apps/extension/dist && TZ=UTC find . -type f | LC_ALL=C sort | zip -@ -X "../../../release-artifacts/${BUNDLE_NAME}")
+          (cd release-artifacts && sha256sum "${BUNDLE_NAME}" > SHA256SUMS.txt)
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "bundle_name=${BUNDLE_NAME}" >> "$GITHUB_OUTPUT"
+          cat release-artifacts/SHA256SUMS.txt
+
+      - name: Generate release notes
+        env:
+          VERSION: ${{ steps.pkg.outputs.version }}
+          SHORT_SHA: ${{ steps.pkg.outputs.short_sha }}
+          BUNDLE_NAME: ${{ steps.pkg.outputs.bundle_name }}
+        run: |
+          cat <<EOF > release-artifacts/RELEASE_NOTES.md
+          # ALGO DETOX v${VERSION} Private Beta (${SHORT_SHA})
+
+          Built reproducibly in GitHub Actions from commit \`${GITHUB_SHA}\`.
+
+          ## Supported Surface (Beta MVP)
+          - **Browser:** Google Chrome Desktop (Manifest V3)
+          - **Web Surface:** YouTube Home (\`https://www.youtube.com/\`) and YouTube Shorts (\`https://www.youtube.com/shorts/*\`)
+          - **Focus Languages:** English, Telugu, Hindi (other languages are best-effort)
+          - **Out of Scope / Experimental:** Instagram, Facebook, TikTok, Firefox, Kiwi, Safari, and optional hosted API sync are experimental and not part of the supported private beta.
+
+          ## Required Permissions (Production Manifest)
+          - \`storage\` — saves your profiles, rules, and local preferences in \`chrome.storage.local\` (and optional Chrome Sync).
+          - \`alarms\` — restores your previous profile when a Temporary Mode timer ends.
+          - Host access: \`https://www.youtube.com/*\` and \`https://m.youtube.com/*\` only. No \`tabs\`, no \`localhost\`, and no third-party analytics endpoints.
+
+          ## Honest Limitations
+          - ALGO DETOX filters visible browser content and renders an ALGO-owned YouTube Home grid; it does **not** modify YouTube's private server-side recommendation algorithm.
+          - **Family Filter** and **AI-Label Filter** inspect visible metadata only (titles, channels, hashtags, disclosures). Misleading metadata can let inappropriate content through, unlabelled AI videos can pass, and legitimate videos discussing AI may be filtered. Family Filter does **not** replace YouTube Kids, OS parental controls, or adult supervision.
+
+          ## Install & Verify Checksum
+          1. Download \`${BUNDLE_NAME}\` and \`SHA256SUMS.txt\`.
+          2. Verify integrity:
+             \`\`\`bash
+             sha256sum -c SHA256SUMS.txt
+             \`\`\`
+          3. Unzip \`${BUNDLE_NAME}\` into a local folder.
+          4. Open \`chrome://extensions\`, enable **Developer mode**, click **Load unpacked**, and select the unzipped folder.
+          5. Open YouTube Home and complete the 30-second Quick Setup in the ALGO DETOX popup.
+
+          ## Pause, Rollback, or Uninstall
+          - **Instant Pause:** Click **Pause** on the YouTube status row in the popup to restore native YouTube Home and Shorts immediately.
+          - **Factory Reset:** Open **Manager → Settings → Reset to Starter Profiles**.
+          - **Full Uninstall:** Open \`chrome://extensions\`, locate **ALGO DETOX**, and click **Remove**, then reload any open YouTube tabs.
+
+          ## Feedback Route
+          - Use **Manager → Activity → Beta Feedback Export** to review and copy a privacy-checked JSON report before sending.
+          - Send feedback or false-positive reports to \`venu@vibesecur.com\` or open a GitHub Issue at \`https://github.com/venu-glitch/ALGO_DETOX/issues\`.
+          EOF
+
+      - name: Upload CI release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: algo-detox-beta-${{ steps.pkg.outputs.version }}-${{ steps.pkg.outputs.short_sha }}
+          path: release-artifacts/
+          retention-days: 90
+
+      - name: Publish GitHub Release on tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, 'beta') }}
+          body_path: release-artifacts/RELEASE_NOTES.md
+          files: |
+            release-artifacts/*.zip
+            release-artifacts/SHA256SUMS.txt
+            release-artifacts/RELEASE_NOTES.md

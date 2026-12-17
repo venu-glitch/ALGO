@@ -139,8 +139,8 @@ Measured via `pnpm bench` on Node.js v22.11.0 (10 timed iterations per scenario)
 
 | Comparison | Metric | Mean Δ | 95% CI | Two-Sided \(p\) |
 | :--- | :--- | ---: | --- | ---: |
-| **A3 vs A0** | NDCG@10 (↑) | `+0.9866` | `[0.9696, 1.0000]` | `0.0000` |
-| **A3 vs A1** | NDCG@10 (↑) | `+0.7027` | `[0.6803, 0.7217]` | `0.0000` |
+| **A3 vs A0** | NDCG@10 (↑) | `+0.9866` | `[0.9696, 1.0000]` | `< 0.001` |
+| **A3 vs A1** | NDCG@10 (↑) | `+0.7027` | `[0.6803, 0.7217]` | `< 0.001` |
 | **A3 vs A2** | Creator Gini (↓) | `+0.0000` | `[0.0000, 0.0000]` | `1.0000` |
 
 ### 6.3 MMR (\(\lambda\)) × UCB1 (\(\epsilon\)) Pareto Frontier Discovery
@@ -165,7 +165,7 @@ Measured with platform language hints stripped (**Macro-F1 = 0.944, Micro-F1 = 0
 | :--- | ---: | ---: | ---: | ---: |
 | **English** | 201 | 0.909 | 0.995 | 0.950 |
 | **Hindi** | 33 | 0.967 | 0.879 | 0.921 |
-| **Japanese** | 1 | 1.000 | 1.000 | 1.000 |
+| **Japanese** *(tiny slice, n = 1 — not reliable)* | 1 | 1.000 | 1.000 | 1.000 |
 | **Korean** | 33 | 1.000 | 0.879 | 0.935 |
 | **Spanish** | 32 | 1.000 | 0.875 | 0.933 |
 | **Tamil** | 31 | 1.000 | 0.871 | 0.931 |
@@ -180,6 +180,6 @@ Measured with platform language hints stripped (**Macro-F1 = 0.944, Micro-F1 = 0
 ## 7. Threats to Validity & Future Work
 
 1. **External Validity of Synthetic Benchmark:** While v1 scales to 364 items across 7 scenarios (including Child-Safe & No-AI guardrails) and exposes real algorithmic failure modes, publishing at a full RecSys/CHI research track requires evaluating an independently collected human-annotated corpus via `loadExternalJsonlCandidates`.
-2. **Empirical HCI User Study:** An IRB-ready within-subjects protocol (`docs/USER_STUDY_PROTOCOL.md`) and a zero-PII **Export Study JSONL** tool (`apps/extension/src/manager.ts`) are now in place to measure perceived algorithmic agency, ResQue satisfaction, and the \(\lambda = 0.72\) vs. \(\lambda = 0.55\) diversity trade-off with human participants.
+2. **Empirical Beta & User Study Plan:** A draft beta & user-study protocol (`docs/USER_STUDY_PROTOCOL.md`, not yet IRB-reviewed or approved) and a zero-PII **Beta Feedback Export / Study JSONL** tool (`apps/extension/src/manager.ts`) are in place to evaluate perceived algorithmic agency, false-positive recovery, and ranking modes with adult participants. See `docs/HELD_OUT_DATASET_PLAN.md` for the planned human-annotated evaluation corpus.
 3. **DOM Selector Fragility:** Third-party social web interfaces change class names frequently; remote-config selector manifests are planned to decouple selector hotfixes from browser store review cycles.
 4. **Live Browser Verification Scope:** Live Chrome testing verified YouTube Home, YouTube Shorts (Avoid auto-skip & Strict Detox overlay), the `380 × 580` popup, Temporary Mode, and public Instagram Reels (v8.0.1–v8.1.2); signed-in Facebook Home/Reels, TikTok (CAPTCHA-gated), on-device mobile Safari/Android installs, and v8.2.0 Child-Safe / No-AI live UI flows remain to be recorded interactively.

@@ -483,7 +483,9 @@ export function exportBenchmarkArtifacts(
 
 export function formatBenchmarkMarkdown(report: BenchmarkReport): string {
   const lines: string[] = [
-    `# ALGO Offline Benchmark Report (${report.scenarioCount} multilingual scenarios, ${report.totalCandidates} labeled candidates)`,
+    `# ALGO Synthetic Invariant & Regression Benchmark Report (${report.scenarioCount} scenarios, ${report.totalCandidates} synthetic candidates)`,
+    '',
+    '> **Scope:** Offline synthetic regression & invariant suite — verifies deterministic rules, creator caps, and Pareto trade-offs, **not** real-world population accuracy.',
     '',
     '## 1. Ranking & Filtering Ablation Study (k = 10)',
     '',
@@ -506,8 +508,9 @@ export function formatBenchmarkMarkdown(report: BenchmarkReport): string {
   );
 
   for (const b of report.bootstrapTests) {
+    const pFormatted = b.pValueTwoSided < 0.001 ? '< 0.001' : b.pValueTwoSided.toFixed(4);
     lines.push(
-      `| ${b.comparison} | ${b.metric} | ${b.meanDelta >= 0 ? '+' : ''}${b.meanDelta.toFixed(4)} | [${b.ci95Low.toFixed(4)}, ${b.ci95High.toFixed(4)}] | ${b.pValueTwoSided.toFixed(4)} |`,
+      `| ${b.comparison} | ${b.metric} | ${b.meanDelta >= 0 ? '+' : ''}${b.meanDelta.toFixed(4)} | [${b.ci95Low.toFixed(4)}, ${b.ci95High.toFixed(4)}] | ${pFormatted} |`,
     );
   }
 
@@ -529,13 +532,14 @@ export function formatBenchmarkMarkdown(report: BenchmarkReport): string {
     '',
     `## 4. Deterministic Language Classifier (Title + Channel Only, Macro-F1 = ${report.macroF1.toFixed(3)}, Micro-F1 = ${report.microF1.toFixed(3)})`,
     '',
-    '| Language | Support | Precision | Recall | F1 |',
-    '| --- | ---: | ---: | ---: | ---: |',
+    '| Language | Support | Precision | Recall | F1 | Notes |',
+    '| --- | ---: | ---: | ---: | ---: | --- |',
   );
 
   for (const m of report.languageMetrics) {
+    const note = m.support < 10 ? 'Tiny slice (n < 10; not reliable)' : '';
     lines.push(
-      `| ${m.language} | ${m.support} | ${m.precision.toFixed(3)} | ${m.recall.toFixed(3)} | ${m.f1.toFixed(3)} |`,
+      `| ${m.language} | ${m.support} | ${m.precision.toFixed(3)} | ${m.recall.toFixed(3)} | ${m.f1.toFixed(3)} | ${note} |`,
     );
   }
 

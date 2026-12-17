@@ -32,7 +32,7 @@ size_categories:
 
 The **ALGO DETOX Multilingual Benchmark (`@algo/eval`)** is a structured, reproducible offline evaluation dataset designed to test **scrutable preference enforcement** (7-rank lexicographic filtering + **Child-Safe Age-Tier** and **No AI Videos** guardrails), **Hybrid + MMR + UCB1 reranking**, **creator-dominance fairness**, and **deterministic multilingual title/channel classification** across **7 scenarios** and **364 labeled candidates**.
 
-> **Important Scope Notice:** Version 1 (`algo_multilingual_benchmark_v1.jsonl`) is an **offline, hand-labeled synthetic stress-test benchmark** authored to verify algorithmic invariants, hyperparameter Pareto frontiers (\(\lambda \times \epsilon\)), and romanized multilingual failure modes. It is **not** a scraped platform dump and should not be used to make population-level generalization claims without supplementing with an independently collected human-annotated corpus (supported via `loadExternalJsonlCandidates`).
+> **Important Scope Notice:** Version 1 (`algo_multilingual_benchmark_v1.jsonl`) is an **offline, hand-labeled synthetic invariant & regression benchmark** authored to verify algorithmic invariants, hyperparameter Pareto frontiers (\(\lambda \times \epsilon\)), and romanized multilingual failure modes. It is **not** a scraped platform dump, includes tiny slices (e.g., `Japanese` has `n = 1` and must not be cited as reliable per-language performance), and must not be used for population-level generalization claims. See [`docs/HELD_OUT_DATASET_PLAN.md`](../../docs/HELD_OUT_DATASET_PLAN.md) for the planned held-out human-labelled corpus.
 
 ---
 
@@ -87,7 +87,7 @@ huggingface-cli upload <your-hf-username>/algo-multilingual-benchmark packages/e
 ```
 
 ### Option B — Zenodo (Permanent DOI)
-1. Connect your public GitHub repo (`venu-glitch/ALGO`) at [zenodo.org/account/settings/github](https://zenodo.org/account/settings/github).
+1. Connect your public GitHub repo (`venu-glitch/ALGO_DETOX`) at [zenodo.org/account/settings/github](https://zenodo.org/account/settings/github).
 2. Create a GitHub Release (e.g., `v8.1.0-bench`) attaching `packages/eval/exports/*.jsonl` and `algo_benchmark_results_v1.json`.
 3. Zenodo automatically mints a permanent, citable **DOI** and reads `CITATION.cff`.
 

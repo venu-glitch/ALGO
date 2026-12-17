@@ -104,18 +104,22 @@ pnpm bench
 
 ---
 
-## Research Artifacts & Reproducibility
+## Synthetic Invariant Benchmark, Beta Validation & Reproducibility
 
-![ALGO DETOX v8.2.0 Offline Multilingual & Safety Benchmark](docs/media/algo-benchmark-v8.2.0.png)
+![ALGO DETOX v8.2.0 Synthetic Invariant & Regression Benchmark](docs/media/algo-benchmark-v8.2.0.png)
 
-ALGO separates hard deterministic preference enforcement (7-rank lexicographic precedence) from soft Hybrid + MMR + UCB1 reranking (`@algo/preferences`) and provides an offline, reproducible multilingual ablation benchmark (`@algo/eval`).
+ALGO separates hard deterministic preference enforcement (7-rank lexicographic precedence) from soft Hybrid + MMR + UCB1 reranking (`@algo/preferences`) and provides an offline, reproducible **synthetic invariant & regression benchmark** (`@algo/eval`) — used to verify algorithmic invariants, not population-level real-world accuracy.
 
-- [Technical Report (`docs/TECHNICAL_REPORT.md`)](docs/TECHNICAL_REPORT.md) — Formal 7-rank + Child-Safe/No-AI lattice, Hybrid + MMR + UCB1 equations, 364-item / 7-scenario ablation, bootstrap CIs, and MMR × UCB1 Pareto analysis.
-- [Benchmark Dataset Card (`packages/eval/DATASET_CARD.md`)](packages/eval/DATASET_CARD.md) — Hugging Face / Zenodo-ready dataset schema & `pnpm bench:export` JSONL publisher.
-- [User Study Protocol (`docs/USER_STUDY_PROTOCOL.md`)](docs/USER_STUDY_PROTOCOL.md) — IRB-ready within-subjects HCI/RecSys study design paired with the extension's zero-PII **Export Study JSONL** tool.
+- [Technical Report (`docs/TECHNICAL_REPORT.md`)](docs/TECHNICAL_REPORT.md) — Formal 7-rank + Family/AI-Label metadata lattice, Hybrid + MMR + UCB1 equations, 364-item / 7-scenario synthetic regression ablation, bootstrap CIs (`p < 0.001`), and MMR × UCB1 Pareto analysis.
+- [Benchmark Dataset Card (`packages/eval/DATASET_CARD.md`)](packages/eval/DATASET_CARD.md) — Synthetic invariant dataset schema & `pnpm bench:export` JSONL publisher.
+- [Held-Out Human-Labelled Dataset Plan (`docs/HELD_OUT_DATASET_PLAN.md`)](docs/HELD_OUT_DATASET_PLAN.md) — Planned human-annotated corpus with inter-annotator agreement (`κ`/`α`), creator-grouped test separation, and disaggregated error reporting.
+- [Beta Recruitment & Operations Kit (`docs/BETA_RECRUITMENT.md`)](docs/BETA_RECRUITMENT.md) & [Tracker Template (`docs/beta-tracker-template.csv`)](docs/beta-tracker-template.csv) — 28–30 adult recruitment plan, 8 screening questions, pre-registered thresholds, and Day 3/7/14 check-ins.
+- [Local Beta Metrics & Feedback Export (`docs/BETA_METRICS.md`)](docs/BETA_METRICS.md) — User-reviewed JSON feedback export spec with zero automatic telemetry.
+- [Beta & User Study Protocol (`docs/USER_STUDY_PROTOCOL.md`)](docs/USER_STUDY_PROTOCOL.md) — Draft protocol (not yet IRB-reviewed) paired with the extension's zero-PII **Beta Feedback Export / Study JSONL** tools.
+- [Chrome Web Store Listing Draft (`docs/CHROME_WEB_STORE_LISTING.md`)](docs/CHROME_WEB_STORE_LISTING.md) — Narrowed Chrome + YouTube MVP copy, permission justifications, privacy disclosures, and screenshot checklist.
 - [Model & System Card (`MODEL_CARD.md`)](MODEL_CARD.md) — Intended use, non-claims, classifier failure modes, bias, and privacy boundaries.
-- [Reproducibility Guide (`REPRODUCIBILITY.md`)](REPRODUCIBILITY.md) — Exact commands to reproduce build, tests, `pnpm bench`, `pnpm bench:export`, and cross-browser bundles.
-- [Citation Metadata (`CITATION.cff`)](CITATION.cff) — Machine-readable citation file for academic papers.
+- [Reproducibility Guide (`REPRODUCIBILITY.md`)](REPRODUCIBILITY.md) — Exact commands to reproduce build, tests, `pnpm bench`, `pnpm bench:export`, and CI-built beta bundles (`.github/workflows/beta-release.yml`).
+- [Citation Metadata (`CITATION.cff`)](CITATION.cff) — Machine-readable citation file.
 
 ---
 

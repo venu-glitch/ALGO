@@ -1,63 +1,67 @@
-# ALGO DETOX Empirical User Study Protocol (IRB-Ready Draft)
+# ALGO DETOX Beta & User-Study Protocol (Draft — Not IRB-Reviewed)
 
-**Target Venues:** ACM CHI, ACM RecSys, ACM UMAP  
-**Study Title:** *Evaluating Client-Side Scrutable Feed Governance on Perceived Algorithmic Agency, Multilingual Alignment, Child/AI Safety, and Distraction Reduction*  
-**Version:** 1.1 (Aligned with ALGO DETOX v8.2.2)
+> **Status & Honest Boundaries:** This is a **draft study protocol** for an open-source private beta and future empirical evaluation of **ALGO DETOX** (Chrome desktop + YouTube Home & Shorts MVP). **No Institutional Review Board (IRB) approval has been obtained yet**, and **no population-level validity or independent research-lab accreditation is claimed** until human-subjects review and empirical data collection are completed.
 
----
-
-## 1. Research Questions & Hypotheses
-
-- **RQ1 (Perceived Control & Scrutability):** Does separating deterministic 7-rank rules from Hybrid + MMR + UCB1 reranking increase perceived algorithmic agency and transparency compared to native platform feeds?
-  - *H1:* Participants using ALGO will report significantly higher ResQue *User Control* and *Transparency* scores than in the baseline platform condition.
-- **RQ2 (Multilingual & Regional Alignment):** Does explicit Genre × Language × Region selection improve perceived relevance for multilingual and diaspora viewers (e.g., Telugu, Hindi, Tamil, Korean, Spanish)?
-  - *H2:* Multilingual participants will report higher language/region satisfaction and lower manual search effort under ALGO.
-- **RQ3 (Diversity vs. Relevance Trade-off):** How do users experience the offline Pareto frontier identified in `packages/eval` (`λ = 0.72` relevance-leaning vs. `λ = 0.55` creator-fairness-leaning)?
-  - *H3:* High-diversity mode (`λ = 0.55`) will increase perceived novelty without significantly decreasing overall satisfaction.
-- **RQ4 (Distraction, AI Slop & Family Safety):** Does enabling Temporary Mode, Strict Detox, and the **No AI Videos** shield reduce unintended session overruns and perceived synthetic-content clutter? (Optional follow-up parent cohort evaluates **Child-Safe Age-Tier** profiles.)
+**Version:** 1.2 (Aligned with ALGO DETOX v8.2.2)
 
 ---
 
-## 2. Experimental Design
+## 1. Study Scope & Research Questions
 
-### 2.1 Within-Subjects Counterbalanced Field Study (2 Weeks)
-- **Participants:** \(N = 30\) adult desktop browser users (18+) who watch YouTube and/or Instagram Web at least 5 hours/week; stratified to include at least 50% multilingual viewers (watching content in \(\ge 2\) languages).
-- **Power Analysis:** A two-sided paired Wilcoxon signed-rank test at \(\alpha = 0.05\) with \(N = 30\) achieves \(> 80\%\) power to detect a medium within-subject effect size (\(d_z \ge 0.55\)).
-- **Conditions (Latin-Square Counterbalanced):**
-  1. **Condition C0 (Baseline):** Native YouTube/Instagram web experience (ALGO disabled).
-  2. **Condition C1 (ALGO DETOX Standard):** ALGO DETOX v8.2 active with default parameters (\(\lambda = 0.72, \epsilon = 0.20\)), Genre × Language × Region controls, and Temporary Mode.
-  3. **Condition C2 (ALGO DETOX High-Diversity + Shield):** ALGO DETOX v8.2 with \(\lambda = 0.55, \epsilon = 0.20\), Strict Detox, and optional **No AI Videos** shield enabled.
-- **Duration:** 4 days per condition (12 active days + 2-day onboarding/exit interviews).
+- **Supported Surface:** Chrome desktop browser + YouTube Home (`https://www.youtube.com/`) and YouTube Shorts (`https://www.youtube.com/shorts/*`).
+- **Focus Languages:** English, Telugu, and Hindi.
+- **RQ1 (Perceived Control & Feed Intent Match):** Does declaring explicit Genre × Language × Region profiles and ranking modes (**Focused / Balanced / Diverse**) improve Day-14 perceived feed-intent match vs. Day-0 native YouTube baseline?
+- **RQ2 (Activation & Retention):** Can independent adult YouTube users install and activate a useful profile unaided in under 10 minutes, and remain enabled with active profile switching or Temporary Mode in Week 2?
+- **RQ3 (False-Positive Recovery & Fail-Open Reliability):** When metadata-based filtering (including **Family Filter** and **AI-Label Filter**) hides a wanted video or YouTube changes DOM selectors, do **Show anyway**, **Allow creator**, **Pause**, and fail-open recovery prevent unrecoverable loss?
 
 ---
 
-## 3. Instruments & Dependent Variables
+## 2. Recruitment, Eligibility & Dropout Handling
 
-### 3.1 Subjective Measures (Administered After Each Condition, 7-Point Likert)
-Adapted from **ResQue (Pu et al., RecSys 2011)** and **NASA-TLX**:
-1. **Perceived User Control (3 items):** *"I feel in control of telling the feed what I want and do not want to see."*
-2. **Transparency / Scrutability (2 items):** *"I understand why specific items were kept, ranked, or filtered out."*
-3. **Multilingual & Regional Fit (2 items):** *"The feed accurately matched my chosen language and regional preferences."*
-4. **Perceived Diversity & Novelty (2 items):** *"The feed surfaced diverse creators rather than repeating the same channels."*
-5. **Configuration Effort (NASA-TLX Effort & Frustration subscales, 2 items).**
-
-### 3.2 Behavioral Telemetry (Zero-PII Local Export)
-Participants export their anonymized session log at the end of each condition using the built-in **Export Study JSONL** button in ALGO's Expanded Manager (`Activity` tab):
-- **Collected fields:** `event_type` (profile switch, rule update, temporary mode, detox toggle), `timestamp_hour_utc` (coarsened to the hour), `explore_ratio`, `filter_mode`, `strict_detox`, `profile_count`, and rule counts.
-- **Explicitly NEVER collected:** Video titles, creator names, URLs, watch history, IP addresses, or browser cookies.
+- **Cohort Target:** Recruit **28–30 independent adult volunteers** to land **≥ 20 finishers** over 2 weeks (see `docs/BETA_RECRUITMENT.md` for copy-paste invites, screening questions, and segment targets: 8 Telugu, 6 Hindi, 6 English; ≥ 5 language/context switchers; ≥ 5 study/focus users; ≥ 4 parents/guardians evaluating Family Filter as adults).
+- **Eligibility:** 18+, YouTube on Chrome desktop ≥ 3 days/week, willing to reply to Day 3/7/14 check-ins, not a close project collaborator.
+- **Dropouts:** Track every invited starter in a private tracker (`docs/beta-tracker-template.csv` stored **outside git**). Report completion rate (`finishers / starters`), dropout timing (before install, Day 3, Day 7, Day 14), and stated reasons for uninstalling or pausing — never exclude dropouts from retention denominators.
 
 ---
 
-## 4. Statistical Analysis Plan
+## 3. Consent & Plain-Language Disclosures
 
-1. **Primary Comparisons:** Linear mixed-effects models (`score ~ condition + order + (1 | participant_id)`) for Likert composites, with Holm-Bonferroni correction across family-wise comparisons.
-2. **Non-Parametric Robustness:** Paired Wilcoxon signed-rank tests with rank-biserial effect sizes and 2,000-resample bootstrap 95% confidence intervals.
-3. **Qualitative Coding:** 15-minute semi-structured exit interviews analyzed via reflexive thematic analysis on trust, filter-bubble perception, and DOM adapter reliability.
+Before sharing the beta zip or SHA-256 checksum, every participant receives and acknowledges plain-language tester terms:
+1. Early private beta; YouTube DOM changes may break features (ALGO is designed to fail open to native YouTube).
+2. Metadata-based filtering only; ALGO does **not** alter YouTube's server-side recommendation algorithm.
+3. **Family Filter** is not a certified parental control and does not replace YouTube Kids, OS parental controls, or adult supervision.
+4. **AI-Label Filter** inspects visible text/disclosures only; unlabelled AI videos can pass and legitimate videos discussing AI may be filtered.
+5. Exact local data flow: no automatic telemetry; participants only share what they inspect and send.
+6. Voluntary participation: pause, uninstall, or withdraw at any time; quotes are anonymous by default.
 
 ---
 
-## 5. Ethics, Consent & Data Governance
+## 4. Baseline Comparison, Tasks & Metrics
 
-- **Voluntary Participation & Opt-Out:** Participants may pause or uninstall ALGO at any time without penalty.
-- **Local-First Architecture:** Because ALGO stores all state locally in `chrome.storage.local`, researchers never receive raw browsing data; participants inspect and manually upload only the coarsened `.jsonl` export file.
-- **Honest Disclosure in Consent Form:** Consent materials explicitly inform participants that ALGO filters visible browser content and renders its own YouTube Home grid, and does **not** alter third-party server-side recommendation models.
+- **Day-0 Baseline (Pre-Install):** Participants rate *"My YouTube feed currently matches my intent"* on a 1–5 Likert scale and report how often their feed shows the wrong language/mood (`rarely` / `weekly` / `daily`).
+- **Core Beta Tasks (2 Weeks, Natural Use):**
+  1. Complete the 30-second Quick Setup (Language, Region, starting profile) unaided.
+  2. Switch between at least two profiles (or use Temporary Mode) during normal browsing.
+  3. Try **Focused / Balanced / Diverse** ranking modes and report whether creator caps reduce repetition.
+  4. Report any false positives/false negatives or layout breakages via Day 3 / Day 7 / Day 14 check-ins (optionally attaching a user-reviewed JSON from **Manager → Activity → Beta Feedback Export**).
+- **Primary Quantitative Metrics:**
+  - Activation rate (`%` activating unaided in < 10 min; pre-registered target ≥ 80%).
+  - Week-2 retention (`%` of starters still enabled + profile switch or Temporary Mode in Week 2; target ≥ 40%).
+  - False-positive recovery (`0` unresolved unrecoverable cases at beta end).
+  - Median Day-14 vs. Day-0 feed-intent score (1–5 scale; target positive median shift).
+
+---
+
+## 5. Privacy & Data Governance
+
+- All extension state remains in `chrome.storage.local` (see `PRIVACY.md` and `docs/BETA_METRICS.md`).
+- **Manager → Activity → Beta Feedback Export** displays the exact JSON preview before copy/download and never includes video titles, channels, URLs, or watch history automatically.
+- No real tester PII or raw survey responses may be committed to git.
+
+---
+
+## 6. Analysis Plan & Limitations
+
+- **Beta Analysis:** Report descriptive medians, IQRs, exact completion/retention fractions (`n / N`), and paired Day-14 vs. Day-0 Wilcoxon signed-rank test (with rank-biserial effect size and 95% bootstrap CI) once `N ≥ 20` finishers are collected.
+- **Formal Academic Follow-Up:** Any future publishable within-subjects study requires formal IRB/ethics review, counterbalanced baseline vs. ALGO conditions, and held-out human-labelled classifier evaluation (`docs/HELD_OUT_DATASET_PLAN.md`).
+- **Known Limitations:** Self-selected adult Chrome desktop testers, 2-week novelty effects, self-reported intent scores, and YouTube DOM drift during the study window.
