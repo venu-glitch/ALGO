@@ -579,18 +579,21 @@ function scanYouTubeShorts(): void {
     // Fail-open / Quick Pause: clear any Shorts overlays and controls so native playback resumes
     isMutatingAlgoDom = true;
     try {
-      document.querySelectorAll('.algo-filter-overlay, .algo-short-controls').forEach((el) => el.remove());
       document
         .querySelectorAll<HTMLElement>(
           'ytd-reel-video-renderer, ytm-reel-video-renderer, reel-video-renderer',
         )
         .forEach((shortEl) => {
+          const hadOverlay = Boolean(shortEl.querySelector('.algo-filter-overlay'));
           delete shortEl.dataset.algoFilterKey;
-          const video = shortEl.querySelector('video') as HTMLVideoElement | null;
-          if (video && video.paused) {
-            video.muted = false;
+          if (hadOverlay) {
+            const video = shortEl.querySelector('video') as HTMLVideoElement | null;
+            if (video && video.paused) {
+              video.muted = false;
+            }
           }
         });
+      document.querySelectorAll('.algo-filter-overlay, .algo-short-controls').forEach((el) => el.remove());
     } finally {
       isMutatingAlgoDom = false;
     }
