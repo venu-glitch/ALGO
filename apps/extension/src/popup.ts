@@ -409,31 +409,50 @@ async function render(): Promise<void> {
       key: 'youtube' | 'instagram' | 'facebook' | 'tiktok';
       name: string;
       note: string;
+      experimental?: boolean;
     }> = [
-      { key: 'youtube', name: 'YouTube (Web)', note: 'Home grid + page filter' },
-      { key: 'instagram', name: 'Instagram (Web)', note: 'Page filter & Detox (beta)' },
-      { key: 'facebook', name: 'Facebook (Web)', note: 'Page filter & Detox (beta)' },
-      { key: 'tiktok', name: 'TikTok (Web)', note: 'Page filter & auto-skip (beta)' },
+      { key: 'youtube', name: 'YouTube (Web)', note: 'Supported MVP · Home & Shorts' },
+      {
+        key: 'instagram',
+        name: 'Instagram (Web)',
+        note: 'Experimental · not active in Chrome MVP',
+        experimental: true,
+      },
+      {
+        key: 'facebook',
+        name: 'Facebook (Web)',
+        note: 'Experimental · not active in Chrome MVP',
+        experimental: true,
+      },
+      {
+        key: 'tiktok',
+        name: 'TikTok (Web)',
+        note: 'Experimental · not active in Chrome MVP',
+        experimental: true,
+      },
     ];
 
     const platformRowsHtml = platforms
       .map((p) => {
-        const on = enabledPlatforms[p.key];
+        const on = !p.experimental && enabledPlatforms[p.key];
         const isCurrent = pageCtx.platform === p.key;
-        const statusText = !on
-          ? 'Paused'
-          : isCurrent && pageCtx.scriptReady
-            ? 'Filtering active on this page'
-            : isCurrent
-              ? 'Reload tab to activate'
-              : p.note;
-        const dotClass = !on
-          ? 'muted'
-          : isCurrent && pageCtx.scriptReady
-            ? 'success'
-            : isCurrent
-              ? 'warning'
-              : 'muted';
+        const statusText = p.experimental
+          ? p.note
+          : !on
+            ? 'Paused'
+            : isCurrent && pageCtx.scriptReady
+              ? 'Filtering active on this page'
+              : isCurrent
+                ? 'Reload tab to activate'
+                : p.note;
+        const dotClass =
+          p.experimental || !on
+            ? 'muted'
+            : isCurrent && pageCtx.scriptReady
+              ? 'success'
+              : isCurrent
+                ? 'warning'
+                : 'muted';
         return `
           <div class="platform-row">
             <div style="min-width:0;">
@@ -443,7 +462,11 @@ async function render(): Promise<void> {
                 <span>${statusText}</span>
               </div>
             </div>
-            <button type="button" class="algo-toggle" role="switch" aria-checked="${on}" aria-label="Toggle ${p.name}" data-toggle-platform="${p.key}"></button>
+            ${
+              p.experimental
+                ? `<span style="font-size:10px;font-weight:700;color:var(--algo-muted);border:1px solid var(--algo-border);border-radius:999px;padding:3px 8px;">Experimental</span>`
+                : `<button type="button" class="algo-toggle" role="switch" aria-checked="${on}" aria-label="Toggle ${p.name}" data-toggle-platform="${p.key}"></button>`
+            }
           </div>
         `;
       })
