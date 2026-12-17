@@ -1,21 +1,26 @@
-# Contributing to ALGO
+# Contributing to ALGO DETOX
 
-Thank you for helping build **ALGO — Your Feed. Your Rules.**!
+Thank you for helping build **ALGO DETOX — Your Feed. Your Rules.**!
 
 ## Prerequisites
-- Node.js 20+
-- `pnpm` 9+
+- Node.js 20+ (CI verified on Node 22)
+- `pnpm` 9.15.0
 
-## Local Setup
+## Local Setup (Clean Checkout)
 
 ```bash
-git clone https://github.com/venu-glitch/ALGO.git
-cd ALGO
-pnpm install
+git clone https://github.com/venu-glitch/ALGO_DETOX.git
+cd ALGO_DETOX
+pnpm install --frozen-lockfile
 pnpm build
 pnpm typecheck
 pnpm test
+pnpm bench
 ```
+
+## Versioning Source of Truth
+- **Product & Release Version:** `apps/extension/public/manifest.json` (`"version"`, currently `8.2.2`) is the single source of truth for extension releases, `CITATION.cff`, `MODEL_CARD.md`, `docs/TECHNICAL_REPORT.md`, and `docs/PUBLISHING.md`.
+- **Internal Workspace Packages:** Monorepo workspace packages (`packages/*`, `apps/*`) remain private/internal (`1.0.0`) and are linked via `workspace:*`.
 
 ## Building the Browser Extensions
 

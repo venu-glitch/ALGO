@@ -2,7 +2,7 @@ cff-version: 1.2.0
 title: "ALGO DETOX: Client-Side Scrutable Preference Enforcement, Child-Safe & No-AI Filtering, and Hybrid Multilingual Reranking"
 message: "If you use ALGO DETOX, its 7-rank preference & safety engine, or the @algo/eval offline benchmark in your research, please cite this software."
 type: software
-version: "8.2.0"
+version: "8.2.2"
 date-released: "2026-12-15"
 license: AGPL-3.0-only
 repository-code: "https://github.com/venu-glitch/ALGO_DETOX"

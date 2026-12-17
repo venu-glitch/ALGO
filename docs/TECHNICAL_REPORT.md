@@ -1,7 +1,7 @@
 # ALGO DETOX: Client-Side Scrutable Preference Enforcement, Child-Safe & No-AI Filtering, and Hybrid Multilingual Reranking Across Social Feeds
 
-**Technical Report · Version 8.2.0**  
-**Repository:** https://github.com/venu-glitch/ALGO  
+**Technical Report · Version 8.2.2**  
+**Repository:** https://github.com/venu-glitch/ALGO_DETOX  
 **License:** AGPL-3.0
 
 ---

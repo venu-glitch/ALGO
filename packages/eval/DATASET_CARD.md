@@ -95,4 +95,4 @@ huggingface-cli upload <your-hf-username>/algo-multilingual-benchmark packages/e
 
 ## License & Citation
 
-Released under **GNU AGPL-3.0** as part of the ALGO repository (`https://github.com/venu-glitch/ALGO`). See root [`CITATION.cff`](../../CITATION.cff).
+Released under **GNU AGPL-3.0** as part of the ALGO DETOX repository (`https://github.com/venu-glitch/ALGO_DETOX`). See root [`CITATION.cff`](../../CITATION.cff).

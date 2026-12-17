@@ -5,8 +5,8 @@
   "description": "ALGO — Universal Content Preference & Control Platform",
   "packageManager": "pnpm@9.15.0",
   "scripts": {
-    "build": "pnpm -r --filter './packages/*' build && pnpm -r --filter './apps/*' build",
-    "typecheck": "pnpm -r typecheck",
+    "build": "tsc -b tsconfig.json && pnpm -r --filter './apps/*' build",
+    "typecheck": "tsc -b tsconfig.json && pnpm -r typecheck",
     "test": "pnpm -r test",
     "bench": "pnpm --filter @algo/eval bench",
     "bench:export": "pnpm --filter @algo/eval export-jsonl",

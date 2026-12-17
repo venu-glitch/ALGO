@@ -83,9 +83,9 @@ ALGO/
 ## Quick Start (Developers)
 
 ```bash
-git clone https://github.com/venu-glitch/ALGO.git
-cd ALGO
-pnpm install
+git clone https://github.com/venu-glitch/ALGO_DETOX.git
+cd ALGO_DETOX
+pnpm install --frozen-lockfile
 pnpm build
 pnpm typecheck
 pnpm test

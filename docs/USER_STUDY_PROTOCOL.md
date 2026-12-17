@@ -2,7 +2,7 @@
 
 **Target Venues:** ACM CHI, ACM RecSys, ACM UMAP  
 **Study Title:** *Evaluating Client-Side Scrutable Feed Governance on Perceived Algorithmic Agency, Multilingual Alignment, Child/AI Safety, and Distraction Reduction*  
-**Version:** 1.1 (Aligned with ALGO DETOX v8.2.0)
+**Version:** 1.1 (Aligned with ALGO DETOX v8.2.2)
 
 ---
 

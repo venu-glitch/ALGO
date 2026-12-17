@@ -721,9 +721,9 @@ function updateFloatingPill(): void {
         const safe =
           u.protocol === 'https:' ||
           (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1'));
-        window.open(safe ? u.href : 'https://github.com/venu-glitch/ALGO', '_blank', 'noopener,noreferrer');
+        window.open(safe ? u.href : 'https://github.com/venu-glitch/ALGO_DETOX', '_blank', 'noopener,noreferrer');
       } catch {
-        window.open('https://github.com/venu-glitch/ALGO', '_blank', 'noopener,noreferrer');
+        window.open('https://github.com/venu-glitch/ALGO_DETOX', '_blank', 'noopener,noreferrer');
       }
     };
     document.body.appendChild(pill);
