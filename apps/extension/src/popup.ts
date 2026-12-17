@@ -644,7 +644,18 @@ async function render(): Promise<void> {
       if (tabId) {
         chrome.tabs.reload(tabId);
         showToast('Reloading tab to activate filters…');
-        setTimeout(() => void render(), 1500);
+        let settled = false;
+        const pollDelays = [1200, 2600, 4500, 7000];
+        for (const delay of pollDelays) {
+          setTimeout(async () => {
+            if (settled) return;
+            const ctx = await detectCurrentTabContext();
+            if (ctx.scriptReady || delay === pollDelays[pollDelays.length - 1]) {
+              settled = true;
+              void render();
+            }
+          }, delay);
+        }
       }
     });
   });

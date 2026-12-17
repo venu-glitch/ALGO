@@ -115,13 +115,18 @@ function renderNativeHomeFeed(): void {
       ytm-browse ytm-section-list-renderer > lazy-list {
         display: none !important;
       }
+      #frosted-glass.with-chipbar {
+        height: 56px !important;
+      }
       #algo-native-home-feed {
         width: 100%;
         max-width: 1520px;
         margin: 0 auto;
-        padding: 16px 24px 80px 24px;
+        padding: 20px 24px 80px 24px;
         box-sizing: border-box;
         font-family: "Roboto", "Arial", sans-serif;
+        position: relative;
+        z-index: 1;
       }
       .algo-yt-grid {
         display: grid;
@@ -616,7 +621,7 @@ function scanYouTubeShorts(): void {
             : 'Strict Detox active (Shorts hidden)';
 
       const video = shortEl.querySelector<HTMLVideoElement>('video');
-      const filterKey = `${currentPath}:${shouldFilter ? '1' : '0'}:${reasonText}:${meta.title.slice(0, 40)}`;
+      const filterKey = `${currentPath}:${shouldFilter ? '1' : '0'}:${reasonText}:${meta.title.slice(0, 40)}:${meta.channel || ''}`;
 
       if (shouldFilter) {
         hiddenCount += 1;
