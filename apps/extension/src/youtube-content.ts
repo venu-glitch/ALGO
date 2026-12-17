@@ -573,7 +573,29 @@ function injectShortControls(shortEl: HTMLElement, meta: { title: string; channe
 function scanYouTubeShorts(): void {
   shortsScannedCount = 0;
   hiddenCount = 0;
-  if (!currentProfile || !youtubeEnabled || !isYouTubeShortsRoute()) return;
+  if (!isYouTubeShortsRoute()) return;
+
+  if (!currentProfile || !youtubeEnabled) {
+    // Fail-open / Quick Pause: clear any Shorts overlays and controls so native playback resumes
+    isMutatingAlgoDom = true;
+    try {
+      document.querySelectorAll('.algo-filter-overlay, .algo-short-controls').forEach((el) => el.remove());
+      document
+        .querySelectorAll<HTMLElement>(
+          'ytd-reel-video-renderer, ytm-reel-video-renderer, reel-video-renderer',
+        )
+        .forEach((shortEl) => {
+          delete shortEl.dataset.algoFilterKey;
+          const video = shortEl.querySelector('video') as HTMLVideoElement | null;
+          if (video && video.paused) {
+            video.muted = false;
+          }
+        });
+    } finally {
+      isMutatingAlgoDom = false;
+    }
+    return;
+  }
 
   const currentPath = window.location.pathname;
   isMutatingAlgoDom = true;
