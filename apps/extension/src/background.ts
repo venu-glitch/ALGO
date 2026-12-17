@@ -1,4 +1,4 @@
-import { DEFAULT_RANKING_MODE, RANKING_MODE_PRESETS } from '@algo/preferences';
+import { DEFAULT_RANKING_MODE, RANKING_MODE_PRESETS, rankDiscoveryFeed } from '@algo/preferences';
 import type {
   ActivePreference,
   BanditStat,
@@ -489,17 +489,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === 'ALGO_BRIDGE_PUSH' && msg.payload) {
     getStored().then(async (prev) => {
       const p = msg.payload;
+      const nextProfile: PreferenceProfile | null = p.activeProfile || prev.activeProfile;
+      const rawItems: DiscoveryItem[] =
+        Array.isArray(p.discoveryItems) && p.discoveryItems.length > 0
+          ? p.discoveryItems
+          : prev.discoveryItems;
+      const rankedItems =
+        nextProfile && Array.isArray(p.discoveryItems) && p.discoveryItems.length > 0
+          ? rankDiscoveryFeed(rawItems, nextProfile, {
+              rankingMode: prev.rankingMode,
+              exploreRatio: prev.exploreRatio,
+              creatorBanditStats: prev.banditStats || {},
+            })
+          : rawItems;
       const updated: StoredExtensionState = {
         ...prev,
         apiBase: p.apiBase || prev.apiBase,
         token: p.token || prev.token,
-        activeProfile: p.activeProfile || prev.activeProfile,
+        activeProfile: nextProfile,
         activeState: p.activeState || prev.activeState,
         profiles: Array.isArray(p.profiles) && p.profiles.length > 0 ? p.profiles : prev.profiles,
-        discoveryItems:
-          Array.isArray(p.discoveryItems) && p.discoveryItems.length > 0
-            ? p.discoveryItems
-            : prev.discoveryItems,
+        discoveryItems: rankedItems,
         strictDetox: typeof p.strictDetox === 'boolean' ? p.strictDetox : prev.strictDetox,
         syncSource: 'tab',
         lastSyncAt: p.syncedAt || new Date().toISOString(),
