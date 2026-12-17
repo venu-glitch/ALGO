@@ -5,14 +5,26 @@ services:
     plan: free
     healthCheckPath: /v1/health
     envVars:
+      - key: NODE_ENV
+        value: production
       - key: PORT
         value: "4000"
       - key: JWT_SECRET
         generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: ALLOWED_EXTENSION_IDS
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+      - key: ENABLE_EXTERNAL_LLM_CLASSIFIER
+        value: "false"
       - key: DATABASE_URL
         fromDatabase:
           name: algo-postgres
           property: connectionString
+      - key: PG_SSL_CA
+        sync: false
       - key: YOUTUBE_API_KEY
         sync: false
       - key: GEMINI_API_KEY

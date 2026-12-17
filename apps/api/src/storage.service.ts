@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Pool } from 'pg';
+import { buildPgSslConfig, sanitizePgConnectionString } from './security';
 import type {
   ActivationEvent,
   ActivationResponse,
@@ -57,12 +58,14 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit(): Promise<void> {
     if (this.isMemoryOnly) return;
 
-    const databaseUrl = process.env.DATABASE_URL;
+    const isProd = process.env.NODE_ENV === 'production';
+    const databaseUrl = process.env.DATABASE_URL?.trim();
     if (databaseUrl) {
       try {
+        const ssl = buildPgSslConfig(databaseUrl);
         this.pool = new Pool({
-          connectionString: databaseUrl,
-          ssl: databaseUrl.includes('localhost') ? undefined : { rejectUnauthorized: false },
+          connectionString: sanitizePgConnectionString(databaseUrl, ssl !== undefined),
+          ssl,
         });
         await this.pool.query(`
           CREATE TABLE IF NOT EXISTS algo_state (
@@ -81,8 +84,19 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
         console.log('ALGO storage connected to PostgreSQL');
         return;
       } catch (err) {
-        console.warn('PostgreSQL unavailable, falling back to local JSON storage:', err);
+        if (isProd) {
+          throw new Error(
+            `PostgreSQL connection failed in production (silent fallback to local JSON is disabled): ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
+        console.warn('PostgreSQL unavailable in non-production, falling back to local JSON storage:', err);
       }
+    } else if (isProd && process.env.ALLOW_LOCAL_JSON_IN_PROD !== 'true') {
+      throw new Error(
+        'DATABASE_URL is required in production unless ALLOW_LOCAL_JSON_IN_PROD=true is explicitly set.',
+      );
     }
 
     try {
@@ -119,8 +133,14 @@ export class StorageService implements OnModuleInit, OnModuleDestroy {
         .catch((err) => console.error('Failed to persist state to PostgreSQL:', err));
       return;
     }
-    fs.mkdirSync(path.dirname(this.dataFile), { recursive: true });
-    fs.writeFileSync(this.dataFile, JSON.stringify(this.state, null, 2), 'utf-8');
+    fs.mkdirSync(path.dirname(this.dataFile), { recursive: true, mode: 0o700 });
+    const tmpFile = `${this.dataFile}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(this.state, null, 2), {
+      encoding: 'utf-8',
+      mode: 0o600,
+    });
+    fs.chmodSync(tmpFile, 0o600);
+    fs.renameSync(tmpFile, this.dataFile);
   }
 
   resetForTests(): void {

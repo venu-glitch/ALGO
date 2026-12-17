@@ -62,6 +62,10 @@ export class AlgoApiClient {
     return this.request('/v1/auth/demo', { method: 'POST' });
   }
 
+  createStreamTicket(): Promise<{ ticket: string; expires_in_sec: number }> {
+    return this.request('/v1/preferences/stream-token', { method: 'POST' });
+  }
+
   getTaxonomy(): Promise<{ version: string; categories: CategoryDefinition[] }> {
     return this.request('/v1/taxonomy');
   }

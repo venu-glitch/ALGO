@@ -1,6 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { ContentClassification } from '@algo/shared';
-import { classifyMetadataDeterministic } from '@algo/taxonomy';
+import { CATEGORIES, classifyMetadataDeterministic } from '@algo/taxonomy';
+
+const ALLOWED_TOPICS = new Set<string>(
+  CATEGORIES.filter((c) => c.parent_id === null).map((c) => c.slug),
+);
+const ALLOWED_SUBTOPICS = new Set<string>(
+  CATEGORIES.filter((c) => c.parent_id !== null).map((c) => c.slug),
+);
 
 interface LanguageDetector {
   language: string;
@@ -95,7 +102,9 @@ export class AiClassifierService {
     });
 
     const topConf = deterministic.confidence ?? 0;
+    const externalLlmEnabled = process.env.ENABLE_EXTERNAL_LLM_CLASSIFIER === 'true';
     const needsFallback =
+      externalLlmEnabled &&
       input.useAiFallback !== false &&
       process.env.ALGO_TEST_MODE !== '1' &&
       (deterministic.topics.length === 0 || topConf < 0.75);
@@ -168,14 +177,17 @@ export class AiClassifierService {
         }
       }
 
-      // Option 2: Gemini API
+      // Option 2: Gemini API (API key passed via header, not URL query string)
       const geminiKey = process.env.GEMINI_API_KEY;
       if (geminiKey) {
         const res = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${geminiKey}`,
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent',
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': geminiKey,
+            },
             body: JSON.stringify({
               contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
               generationConfig: { responseMimeType: 'application/json', temperature: 0 },
@@ -228,25 +240,51 @@ export class AiClassifierService {
     return null;
   }
 
-  private mergeLlmJson(raw: string, base: ContentClassification): ContentClassification | null {
+  mergeLlmJson(raw: string, base: ContentClassification): ContentClassification | null {
     try {
-      const parsed = JSON.parse(raw) as {
-        topics?: string[];
-        subtopics?: string[];
-        language?: string;
-        geography?: string;
-        confidence?: number;
-      };
-      const topics = Array.from(new Set([...base.topics, ...(parsed.topics || [])]));
-      const subtopics = Array.from(new Set([...base.subtopics, ...(parsed.subtopics || [])]));
-      const conf = typeof parsed.confidence === 'number' ? parsed.confidence : 0.85;
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return null;
+      }
+      const record = parsed as Record<string, unknown>;
+
+      const rawTopics = Array.isArray(record.topics) ? record.topics : [];
+      const rawSubtopics = Array.isArray(record.subtopics) ? record.subtopics : [];
+      const validatedTopics = rawTopics
+        .filter((t): t is string => typeof t === 'string')
+        .map((t) => t.trim().toLowerCase())
+        .filter((t) => ALLOWED_TOPICS.has(t))
+        .slice(0, 6);
+      const validatedSubtopics = rawSubtopics
+        .filter((s): s is string => typeof s === 'string')
+        .map((s) => s.trim().toLowerCase())
+        .filter((s) => ALLOWED_SUBTOPICS.has(s))
+        .slice(0, 8);
+
+      const rawLang =
+        typeof record.language === 'string' && record.language.trim().length > 0 && record.language.trim().length <= 40
+          ? record.language.trim()
+          : undefined;
+      const rawGeo =
+        typeof record.geography === 'string' && record.geography.trim().length > 0 && record.geography.trim().length <= 60
+          ? record.geography.trim()
+          : undefined;
+
+      const rawConf =
+        typeof record.confidence === 'number' && Number.isFinite(record.confidence)
+          ? Math.min(1, Math.max(0, record.confidence))
+          : 0.85;
+
+      const topics = Array.from(new Set([...base.topics, ...validatedTopics]));
+      const subtopics = Array.from(new Set([...base.subtopics, ...validatedSubtopics]));
+
       return {
         ...base,
         topics,
         subtopics,
-        language: parsed.language ? { value: parsed.language, confidence: conf } : base.language,
-        geography: parsed.geography ? { value: parsed.geography, confidence: conf } : base.geography,
-        confidence: Math.max(base.confidence, conf),
+        language: rawLang ? { value: rawLang, confidence: rawConf } : base.language,
+        geography: rawGeo ? { value: rawGeo, confidence: rawConf } : base.geography,
+        confidence: Math.max(base.confidence, rawConf),
         evidence: [...(base.evidence || []), 'llm_fallback'],
       };
     } catch {

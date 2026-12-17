@@ -198,11 +198,53 @@ export function App() {
   useEffect(() => {
     if (!token) return;
     refreshAll();
-    const es = new EventSource(`${API_BASE}/v1/preferences/stream?token=${encodeURIComponent(token)}`);
-    es.onmessage = () => {
-      refreshAll();
+    let cancelled = false;
+    let es: EventSource | null = null;
+    let retryTimer: number | null = null;
+    let retryDelayMs = 2000;
+
+    const connectStream = () => {
+      if (cancelled) return;
+      api
+        .createStreamTicket()
+        .then(({ ticket }) => {
+          if (cancelled) return;
+          es = new EventSource(
+            `${API_BASE}/v1/preferences/stream?ticket=${encodeURIComponent(ticket)}`,
+          );
+          es.onopen = () => {
+            retryDelayMs = 2000;
+          };
+          es.onmessage = () => {
+            refreshAll();
+          };
+          es.onerror = () => {
+            // One-time stream tickets cannot be reused on automatic EventSource reconnects;
+            // close and mint a fresh ticket with bounded backoff.
+            es?.close();
+            es = null;
+            if (cancelled) return;
+            retryTimer = window.setTimeout(() => {
+              retryDelayMs = Math.min(30_000, retryDelayMs * 2);
+              connectStream();
+            }, retryDelayMs);
+          };
+        })
+        .catch(() => {
+          if (cancelled) return;
+          retryTimer = window.setTimeout(() => {
+            retryDelayMs = Math.min(30_000, retryDelayMs * 2);
+            connectStream();
+          }, retryDelayMs);
+        });
     };
-    return () => es.close();
+
+    connectStream();
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) window.clearTimeout(retryTimer);
+      es?.close();
+    };
   }, [token]);
 
   const handleAuthSuccess = (res: { access_token: string; user: User }) => {

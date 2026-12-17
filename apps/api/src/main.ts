@@ -1,43 +1,31 @@
 import 'reflect-metadata';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import express from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
+import { isOriginAllowed } from './security';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  const httpServer = app.getHttpAdapter().getInstance();
-  httpServer.disable('x-powered-by');
-  httpServer.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.disable('x-powered-by');
+  if (process.env.TRUST_PROXY === '1') {
+    app.set('trust proxy', 1);
+  }
+  app.use((_req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
   });
 
-  const explicitOrigins = (process.env.CORS_ORIGINS || '')
-    .split(',')
-    .map((o) => o.trim())
-    .filter(Boolean);
   app.enableCors({
     origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      if (explicitOrigins.includes(origin)) return callback(null, true);
-      if (
-        origin.startsWith('chrome-extension://') ||
-        origin.startsWith('moz-extension://') ||
-        origin.startsWith('safari-web-extension://')
-      ) {
+      if (isOriginAllowed(origin)) {
         return callback(null, true);
       }
-      if (
-        process.env.NODE_ENV !== 'production' &&
-        /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
-      ) {
-        return callback(null, true);
-      }
-      return callback(new Error('Origin not allowed by CORS policy'), false);
+      return callback(null, false);
     },
     credentials: true,
   });
@@ -45,9 +33,9 @@ async function bootstrap() {
   // Serve built Web App (apps/web/dist) on the same unified URL when present
   const webDist = path.resolve(__dirname, '../../web/dist');
   if (fs.existsSync(webDist)) {
+    app.useStaticAssets(webDist);
     const server = app.getHttpAdapter().getInstance();
-    server.use(express.static(webDist));
-    server.get(/^(?!\/v1(\/|$)).*/, (_req: express.Request, res: express.Response) => {
+    server.get(/^(?!\/v1(\/|$)).*/, (_req: Request, res: Response) => {
       res.sendFile(path.join(webDist, 'index.html'));
     });
   }

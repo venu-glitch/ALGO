@@ -14,7 +14,9 @@ import {
 } from '@nestjs/common';
 import { Observable, filter, map } from 'rxjs';
 import { AlgoService } from './algo.service';
-import { CurrentUserId, JwtAuthGuard } from './auth.guard';
+import { CurrentUserEmail, CurrentUserId, JwtAuthGuard, SseStreamGuard } from './auth.guard';
+import { RateLimit, RateLimitGuard } from './rate-limit.guard';
+import { streamTicketStore } from './security';
 
 @Controller('v1')
 export class AlgoController {
@@ -25,16 +27,22 @@ export class AlgoController {
     return { status: 'ok', service: 'algo-api', timestamp: new Date().toISOString() };
   }
 
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ keyPrefix: 'auth_register', limit: 5, windowMs: 15 * 60_000 })
   @Post('auth/register')
   register(@Body() body: unknown) {
     return this.algo.register(body);
   }
 
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ keyPrefix: 'auth_login', limit: 10, windowMs: 15 * 60_000 })
   @Post('auth/login')
   login(@Body() body: unknown) {
     return this.algo.login(body);
   }
 
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ keyPrefix: 'auth_demo', limit: 5, windowMs: 15 * 60_000 })
   @Post('auth/demo')
   demoLogin() {
     return this.algo.demoLogin();
@@ -131,7 +139,15 @@ export class AlgoController {
     return this.algo.factoryResetAlgorithm(userId);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ keyPrefix: 'stream_token', limit: 30, windowMs: 60_000 })
+  @Post('preferences/stream-token')
+  createStreamToken(@CurrentUserId() userId: string, @CurrentUserEmail() email: string) {
+    const issued = streamTicketStore.issue(userId, email);
+    return { ticket: issued.ticket, expires_in_sec: issued.expiresInSec };
+  }
+
+  @UseGuards(SseStreamGuard)
   @Sse('preferences/stream')
   stream(@CurrentUserId() userId: string): Observable<MessageEvent> {
     return this.algo.stream$.pipe(
@@ -140,7 +156,8 @@ export class AlgoController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ keyPrefix: 'discovery_feed', limit: 30, windowMs: 60_000 })
   @Get('discovery/feed')
   getDiscovery(
     @CurrentUserId() userId: string,
@@ -154,13 +171,15 @@ export class AlgoController {
     );
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ keyPrefix: 'content_classify', limit: 60, windowMs: 60_000 })
   @Post('content/classify')
   classify(@CurrentUserId() userId: string, @Body() body: unknown) {
     return this.algo.classifyContent(userId, body);
   }
 
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ keyPrefix: 'content_feedback', limit: 60, windowMs: 60_000 })
   @Post('content/feedback')
   feedback(@CurrentUserId() userId: string, @Body() body: unknown) {
     return this.algo.submitFeedback(userId, body);

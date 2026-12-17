@@ -3,7 +3,7 @@
 Thank you for helping build **ALGO DETOX — Your Feed. Your Rules.**!
 
 ## Prerequisites
-- Node.js 20+ (CI verified on Node 22)
+- Node.js 22+ (matches CI and Dockerfile runtime)
 - `pnpm` 9.15.0
 
 ## Local Setup (Clean Checkout)
