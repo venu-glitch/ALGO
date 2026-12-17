@@ -33,9 +33,9 @@ ALGO DETOX collects **zero third-party analytics and uploads zero telemetry by d
 | `ai_label_filter_enabled` | `boolean` | Local profile | Tracks metadata-based AI-Label Filter usage |
 | `matched_rule_or_signal` | `string \| null` | Optional user input | Records which rule/signal triggered a false positive/negative |
 | `optional_comment` | `string \| null` | Optional user input | Free-text context explicitly typed by the tester |
-| `local_activity_counts.profile_switches` | `integer` | Local `activityLog` | Measures Week-2 profile switching engagement |
-| `local_activity_counts.temporary_mode_uses` | `integer` | Local `activityLog` | Measures Temporary Mode engagement |
-| `local_activity_counts.rule_updates` | `integer` | Local `activityLog` | Measures rule / creator-block / allow-creator adjustments |
+| `local_activity_counts.last_7_days.profile_switches` | `integer` | Local `activityLog` (last 7 days) | Measures Week-2 user-initiated profile switches (excludes initialization) |
+| `local_activity_counts.last_7_days.temporary_mode_starts` | `integer` | Local `activityLog` (last 7 days) | Measures Week-2 Temporary Mode starts (excludes automatic end/restore logs) |
+| `local_activity_counts.last_7_days.rule_updates` | `integer` | Local `activityLog` (last 7 days) | Measures recent rule / creator-block / allow-creator adjustments |
 | `local_activity_counts.total_logged_events` | `integer` | Local `activityLog` | Coarse local activity volume (capped at 40 entries in storage) |
 
 ---

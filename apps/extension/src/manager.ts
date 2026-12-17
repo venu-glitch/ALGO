@@ -452,9 +452,15 @@ async function render(): Promise<void> {
       const fbSurface = (document.getElementById('fbSurface') as HTMLSelectElement | null)?.value || 'youtube_home';
       const fbSignal = ((document.getElementById('fbSignal') as HTMLInputElement | null)?.value || '').trim();
       const fbComment = ((document.getElementById('fbComment') as HTMLTextAreaElement | null)?.value || '').trim();
-      const profileSwitchCount = activityLog.filter((e) => e.type === 'profile_switch').length;
-      const tempModeCount = activityLog.filter((e) => e.type === 'temp_mode').length;
-      const ruleUpdateCount = activityLog.filter((e) => e.type === 'rule_update').length;
+      const sevenDaysAgoMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      const isRecent = (e: ActivityEntry) => {
+        const ts = Date.parse(e.timestamp);
+        return Number.isFinite(ts) && ts >= sevenDaysAgoMs;
+      };
+      const isUserProfileSwitch = (e: ActivityEntry) =>
+        e.type === 'profile_switch' && !e.summary.startsWith('Initialized');
+      const isTempModeStart = (e: ActivityEntry) =>
+        e.type === 'temp_mode' && !e.summary.startsWith('Temporary mode ended');
       return {
         schema_version: '1.0',
         record_type: 'beta_feedback_report',
@@ -472,9 +478,11 @@ async function render(): Promise<void> {
         matched_rule_or_signal: fbSignal || null,
         optional_comment: fbComment || null,
         local_activity_counts: {
-          profile_switches: profileSwitchCount,
-          temporary_mode_uses: tempModeCount,
-          rule_updates: ruleUpdateCount,
+          last_7_days: {
+            profile_switches: activityLog.filter((e) => isRecent(e) && isUserProfileSwitch(e)).length,
+            temporary_mode_starts: activityLog.filter((e) => isRecent(e) && isTempModeStart(e)).length,
+            rule_updates: activityLog.filter((e) => isRecent(e) && e.type === 'rule_update').length,
+          },
           total_logged_events: activityLog.length,
         },
       };
