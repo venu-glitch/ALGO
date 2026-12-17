@@ -379,6 +379,7 @@ export function encodeSyncCode(state: StoredExtensionState): string {
     activeProfile: state.activeProfile,
     profiles: state.profiles.slice(0, 12),
     discoveryItems: state.discoveryItems.slice(0, 12),
+    rankingMode: state.rankingMode,
     exploreRatio: state.exploreRatio,
     filterMode: state.filterMode,
     autoSteer: state.autoSteer,
@@ -1167,6 +1168,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           discoveryItems: Array.isArray(decoded.discoveryItems)
             ? decoded.discoveryItems
             : prev.discoveryItems,
+          rankingMode:
+            decoded.rankingMode === 'focused' ||
+            decoded.rankingMode === 'balanced' ||
+            decoded.rankingMode === 'diverse'
+              ? decoded.rankingMode
+              : prev.rankingMode,
           exploreRatio:
             typeof decoded.exploreRatio === 'number' ? decoded.exploreRatio : prev.exploreRatio,
           filterMode: decoded.filterMode === 'dim' ? 'dim' : 'hide',
